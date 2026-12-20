@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ciusa City</title>
+<meta name="claude:search" content="Ciusa City è un gioco gestionale in vista isometrica in cui si costruisce una città: case, strade, antenne, murales, atelier, mercati e banche, con piccoli abitanti che camminano per le strade. Si paga in gemme di valore diverso, una guida passo passo spiega le regole e le missioni raccontano le competenze di ogni indirizzo di studio. Ricorda SimCity in versione didattica per l'orientamento scolastico.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=JetBrains+Mono:wght@400;700&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: gioco per ragazzi delle medie, allegro e colorato
+   IDEA un city builder isometrico: un'isola-plancia con edifici in 3D e abitanti che camminano
+   PICTURE la città isometrica viva, con omini in movimento, in apertura sotto la guida
+   COLOUR cielo azzurro, prato, quattro colori-indirizzo: mattone CAT, blu Informatica, magenta Artistico, oro AFM
+   TYPE Baloo 2 per titoli e numeri + Nunito per i testi
+   LAYOUT laptop: guida e città a sinistra, carte e missioni a destra; telefono: guida, città, comandi, carte */
+:root{color-scheme:light dark;--bg:light-dark(#cfeaff,#0f1c2b);--ink:light-dark(#14213d,#eef4ff);--soft:light-dark(#4a5876,#a9b8cf);--panel:light-dark(#ffffff,#18293d);--line:light-dark(#c7dcec,#2b4058);--cat:#e4572e;--inf:#1f6feb;--art:#d6336c;--afm:#f2b705}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Baloo 2",Nunito,sans-serif;line-height:1.05;margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,polygon:focus-visible{outline:3px solid var(--inf);outline-offset:2px}
+.st{width:1.1em;height:.92em;vertical-align:-.12em;margin-left:.08em}
+.gm{white-space:nowrap;margin-right:.25em}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;max-width:1240px;margin:0 auto;padding:14px max(3vw,16px) 12px}
+.top h1{font-size:clamp(28px,3.4vw,38px);letter-spacing:-.02em;margin-right:auto}
+.hud{display:flex;flex-wrap:wrap;gap:6px}
+.pill{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:3px 12px;text-align:center}
+.pill b{display:block;font:800 18px/1.2 "Baloo 2",sans-serif;white-space:nowrap}
+.pill span{font-size:12px;color:var(--soft);white-space:nowrap}
+.pill.neg b{color:#d93025}
+.tb{display:flex;gap:6px}
+.ib{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:6px 12px;font-weight:800;font-size:14px}
+.ib:hover{border-color:var(--ink)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(3vw,16px) 24px;display:grid;gap:16px}
+@media(min-width:900px){.wrap{grid-template-columns:minmax(0,1fr) 360px;align-items:start}}
+.coach{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start;background:var(--panel);border:2px solid var(--inf);border-radius:16px;padding:10px 14px;margin-bottom:10px}
+.coach[hidden]{display:none}
+.coach .n{font:800 15px/1 "Baloo 2",sans-serif;background:var(--inf);color:#fff;border-radius:10px;padding:8px 10px;white-space:nowrap}
+.coach p{margin:0 0 8px}
+.coach .row{display:flex;flex-wrap:wrap;gap:8px}
+.city{background:linear-gradient(180deg,#a8dcff,#e7f6ff);border-radius:20px;overflow:hidden;position:relative}
+:root[data-theme=dark] .city{background:linear-gradient(180deg,#24456a,#3b6a92)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .city{background:linear-gradient(180deg,#24456a,#3b6a92)}}
+#map{display:block;width:calc(100% * var(--z,1));max-width:none;height:auto;touch-action:manipulation}
+.cscroll{max-height:min(70vh,560px);overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.zoom{display:flex;gap:4px;margin-left:auto}
+.zoom .btn{width:44px;padding:0;font-size:22px!important;line-height:1}
+#ground polygon.hit{cursor:pointer}
+#ground polygon.hit:hover{filter:brightness(1.1)}
+#ground polygon.lock{cursor:not-allowed}
+#map.road{touch-action:none}
+#hl,#blds,#ghost,#fx,#prod{pointer-events:none}
+#blds .wk{animation:wk 1.2s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:50% 100%}
+@keyframes wk{to{scale:1 1.06}}
+#prod .bub{pointer-events:auto;cursor:pointer}
+.bub>g{animation:bob 1s ease-in-out infinite alternate}
+@keyframes bob{to{transform:translateY(-4px)}}
+.lg{transform-box:fill-box;transform-origin:50% 0;animation:step .42s ease-in-out infinite alternate}
+.lg2{animation-delay:-.42s}
+@keyframes step{from{transform:rotate(28deg)}to{transform:rotate(-28deg)}}
+.sig{animation:sig 1.6s ease-out infinite}
+@keyframes sig{0%{opacity:0}30%{opacity:1}100%{opacity:0}}
+.float{animation:fl 1.6s ease-out forwards}
+@keyframes fl{from{transform:translateY(0);opacity:1}to{transform:translateY(-34px);opacity:0}}
+.hi{outline:4px solid var(--afm)!important;outline-offset:3px;animation:hi 1s ease-in-out infinite alternate}
+@keyframes hi{to{outline-color:var(--art)}}
+.btn{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:8px 14px;font-weight:800}
+.btn:hover{border-color:var(--ink)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.go{background:var(--inf);border-color:var(--inf);color:#fff;font-size:17px;padding-inline:18px}
+.btn.on{background:#3a3a3a;color:#fff;border-color:#3a3a3a}
+.dock{display:grid;grid-template-columns:1fr;gap:10px 20px;align-items:center;margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px 12px}
+.tools{display:flex;flex-wrap:wrap;gap:6px}
+.tools .btn:not(.go){padding:8px 12px;font-size:15px}
+.meters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px 12px}
+.meter span{display:flex;justify-content:space-between;gap:4px;font-size:13px;font-weight:700}
+.bar{height:8px;border-radius:6px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:6px;transition:width .4s}
+.msg{min-height:1.5em;margin:8px 4px 0;font-weight:700;font-size:15px;transition:opacity .3s}
+.msg.off{opacity:0}
+@media(max-width:1100px){.dock{grid-template-columns:1fr}}
+@media(max-width:600px){.cscroll{max-height:52vh}.pill b{font-size:16px}.pill span{font-size:11px}.ib{min-height:40px}.top{padding-top:10px;gap:8px}.coach{font-size:14px;padding:8px 10px;gap:8px}.coach .n{font-size:13px;padding:6px 8px}.coach .btn{min-height:40px;font-size:15px}.top h1{font-size:26px}.dock{padding:8px}.tools .btn:not(.go){padding:8px 10px;font-size:14px}.btn.go{font-size:15px;padding-inline:12px}.meters{grid-template-columns:repeat(auto-fit,minmax(7em,1fr))}.hud{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}.pill{padding:3px 6px}.tb{width:100%}.tb .ib{flex:1}}
+.code{margin-top:10px;background:#0f1726;color:#d7e3f4;border-radius:16px;overflow:hidden;border:1px solid #23324a}
+.chead{display:flex;align-items:center;gap:10px;padding:6px 12px;background:#18233a;font-size:14px;flex-wrap:wrap}
+.chead b{font-family:"Baloo 2",sans-serif;font-size:16px;color:#fff}
+.clang{color:#8ea3c0;font-size:13px}
+.chead .lnk{margin-left:auto;color:#8ea3c0;min-height:36px;padding:4px}
+.dots{display:flex;gap:5px}.dots i{width:10px;height:10px;border-radius:50%;background:#ff5f57}.dots i+i{background:#febc2e}.dots i+i+i{background:#28c840}
+#code{margin:0;padding:12px 14px 14px;font:14px/1.6 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;min-height:7.5em;max-height:26em;overflow:auto;white-space:pre}
+#code[hidden]{display:none}
+.k{color:#ff7ab2;font-weight:700}.s{color:#ffd479}.nm{color:#9cf09c}.cm{color:#7f8ea3;font-style:italic}.cs{color:#ffa657}.fn{color:#67d3ff}.ok{color:#28c840;font-style:italic}
+.cur{display:inline-block;width:.6em;height:1.1em;vertical-align:-.2em;background:#d7e3f4;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.side{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:12px;position:sticky;top:12px}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:color-mix(in srgb,var(--line) 50%,transparent);border-radius:12px;padding:4px;margin-bottom:12px}
+.tab{min-height:40px;border:0;border-radius:9px;background:none;font-weight:800;font-size:15px;color:var(--soft)}
+.tab.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 4px #0002}
+.tab small{font-weight:700;font-size:12px}
+.leg{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:13px;font-weight:700;margin:0 0 10px;color:var(--soft)}
+.leg span{white-space:nowrap}
+.gtabs{display:flex;gap:4px;margin-bottom:8px}
+.gt{flex:1 1 auto;min-height:38px;border-radius:9px;border:2px solid transparent;padding:4px 5px;font:800 13px/1 "Baloo 2",sans-serif;color:#fff;opacity:.55;white-space:nowrap}
+.gt.on{opacity:1;border-color:var(--ink)}
+.gt.AFM{color:#2b2000}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.card{border:2px solid var(--line);border-radius:12px;background:none;padding:4px 2px 6px;text-align:center;font-size:13px;line-height:1.25}
+.card .mini{width:100%;max-width:64px;aspect-ratio:72/78;display:block;margin:0 auto}
+.card b{display:block;font-family:"Baloo 2",sans-serif;font-size:14px}
+.card.sel{border-color:var(--ink);background:color-mix(in srgb,var(--inf) 12%,transparent)}
+.card.poor{opacity:.5}
+.info{border-left:6px solid var(--inf);padding:6px 12px;border-radius:6px;background:color-mix(in srgb,var(--line) 40%,transparent);font-size:14px}
+.info p{margin:4px 0}
+.miss{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.miss li.sf{display:grid;grid-template-columns:1fr;gap:4px;padding-bottom:10px;border-bottom:1px solid var(--line);font-size:15px}
+.miss li.sf:last-child{border-bottom:0}
+.chip{justify-self:start;color:#fff;font:800 13px/1 "Baloo 2",sans-serif;padding:4px 8px;border-radius:7px}
+.lvl{display:block;font-size:13px;color:var(--soft)}
+.miss li.sf b{display:block;margin-bottom:4px}
+.log{margin:0;padding-left:18px;font-size:15px}
+.log li+li{margin-top:6px}
+</style>
+<header class="top">
+ <h1>Ciusa City</h1>
+ <div class="hud" id="hud"></div>
+ <div class="tb"><button class="ib" id="help">Come si gioca</button><button class="ib" id="prof">Il tuo indirizzo</button></div>
+</header>
+<main class="wrap">
+<section aria-label="La città">
+ <div class="coach" id="coach" hidden><span class="n" id="cn"></span><div><p id="ct"></p><div class="row" id="cb"></div></div></div>
+ <div class="city"><div class="cscroll" id="cscroll">
+  <svg id="map" viewBox="0 0 528 352" role="group" aria-label="Mappa della città: tocca una casella per costruire">
+   <g id="ground"></g><g id="hl"></g><g id="blds"></g><g id="ghost" opacity=".6"></g><g id="prod"></g><g id="fx"></g>
+  </svg>
+ </div></div>
+ <div class="dock">
+  <div class="tools">
+   <button class="btn go" id="coll">Raccogli tutto</button>
+   <button class="btn" id="demo">Demolisci</button>
+   <button class="btn" id="undo">Annulla</button>
+   <button class="btn" id="expand">Espandi</button>
+   <span class="zoom"><button class="btn" id="zout" aria-label="Riduci la mappa">−</button><button class="btn" id="zin" aria-label="Ingrandisci la mappa">+</button></span>
+  </div>
+  <div class="meters" id="meters"></div>
+ </div>
+ <p class="msg" id="msg" role="status"></p>
+ <section class="code" aria-label="Il codice dietro l’azione">
+  <div class="chead"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><b>Il codice dietro l’azione</b><span class="clang">JavaScript semplificato</span><button class="lnk" id="ctog">Nascondi</button></div>
+  <pre id="code" aria-live="polite"><code>// Tocca la mappa o una carta: qui vedrai il codice
+// che il gioco esegue per ogni tua azione.</code></pre>
+ </section>
+</section>
+<aside class="side">
+ <div class="tabs" role="tablist">
+  <button class="tab on" data-tab="build" role="tab">Costruisci</button>
+  <button class="tab" data-tab="sfide" role="tab">Sfide <small id="sfn"></small></button>
+  <button class="tab" data-tab="log" role="tab">Giornale</button>
+ </div>
+ <div id="p-build"><p class="leg" id="leg"></p><div id="pal"></div><div class="info" id="info"></div></div>
+ <div id="p-sfide" hidden><ul class="miss" id="miss"></ul></div>
+ <div id="p-log" hidden><ol class="log" id="log" reversed></ol></div>
+</aside>
+</main>
+<footer class="foot"><a class="lnk" id="back" href="index.html" hidden>← Torna a Orienta Ciusa</a><span>La partita si salva da sola in questo browser.</span><button class="lnk" id="reset">Nuova partita</button></footer>
+
+<style>
+.foot{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px) 28px;display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:flex-end;align-items:center;font-size:14px;color:var(--soft)}
+.lnk{background:none;border:0;padding:10px 4px;min-height:44px;font-size:14px;font-weight:700;color:var(--soft);text-decoration:underline;text-underline-offset:3px}
+.lnk:hover{color:var(--ink)}
+.modal{position:fixed;inset:0;background:#0b1424b3;display:none;place-items:center;padding:16px;z-index:9}
+.modal.open{display:grid}
+.box{background:var(--panel);color:var(--ink);border-radius:20px;max-width:560px;width:100%;padding:22px;border-top:10px solid var(--inf);max-height:90vh;overflow:auto}
+.box h2{font-size:30px;margin-bottom:8px}
+.box p,.box li{margin:8px 0}
+.box ul{padding-left:20px}
+.box .rows{display:grid;gap:8px;margin:12px 0}
+.plist{display:grid;gap:8px;margin:12px 0}
+.prow{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center}
+.pd{font-size:14px;color:var(--soft)}
+.ps{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.ps span{background:color-mix(in srgb,var(--line) 45%,transparent);border-radius:8px;padding:4px 8px;font-size:13px}
+.ps b{display:block;font:800 20px/1.1 "Baloo 2",sans-serif}
+.ps .pp{background:color-mix(in srgb,#2fa84f 22%,transparent)}
+.box .rows div span{display:flex;justify-content:space-between;font-weight:700;font-size:15px}
+</style>
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="mt"><div class="box" id="mbox"></div></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="defs"></defs></svg>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const IND={CAT:{n:'CAT – Costruzioni, ambiente e territorio',c:'var(--cat)',imp:'progettare edifici e infrastrutture, leggere e rilevare il territorio, gestire un cantiere e rendere gli edifici efficienti dal punto di vista energetico'},
+INF:{n:'Informatica',c:'var(--inf)',imp:'programmare, progettare reti di computer, gestire sistemi e server e proteggere i dati con la sicurezza informatica'},
+ART:{n:'Liceo Artistico',c:'var(--art)',imp:'disegnare e progettare nel design della moda, del gioiello e dell’arredamento, lavorando nei laboratori artistici'},
+SER:{n:'Servizi pubblici',c:'#0f9d8a',imp:''},
+AFM:{n:'Amministrazione, finanza e marketing',c:'var(--afm)',imp:'capire come funziona un’azienda, tenere i conti, conoscere il diritto e far conoscere prodotti e servizi con il marketing'}};
+const GEMS=[['diamante','Diamante',100,'#bfe9ff'],['rubino','Rubino',25,'#e0234e'],['smeraldo','Smeraldo',10,'#1fa85a'],['ametista','Ametista',5,'#8e44d6'],['citrino','Citrino',1,'#f5c518']];
+$('defs').innerHTML=GEMS.map(([k,,,c])=>`<symbol id="g-${k}" viewBox="0 0 24 20"><path d="M6 2h12l5 6-11 11L1 8Z" fill="${c}"/><path d="M8 2h8l2 6H6Z" fill="#fff" opacity=".45"/><path d="M1 8h5l6 11Z" fill="#000" opacity=".22"/><path d="M23 8h-5l-6 11Z" fill="#000" opacity=".1"/><path d="M6 2h12l5 6-11 11L1 8Z" fill="none" stroke="#0005"/><path d="M9 4l1.5 1.5" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></symbol>`).join('');
+const G=n=>{n=Math.round(n);if(!n)return'<span class="gm">0</span>';let r=Math.abs(n),o=n<0?'−':'';for(const[k,,v]of GEMS){const c=Math.floor(r/v);r-=c*v;if(c)o+=`<span class="gm">${c}<svg class="st" viewBox="0 0 24 20" aria-hidden="true"><use href="#g-${k}"/></svg></span>`}return`<span role="img" aria-label="valore ${n}">${o}</span>`};
+const B={strada:{n:'Strada',i:'CAT',c:10,d:'Collega case e servizi. Una casa è abitata solo se tocca una strada.'},
+casa:{n:'Casa',i:'CAT',c:40,d:'Ospita 4 abitanti, ma solo se è accanto a una strada.'},
+casaA:{n:'Casa classe A',i:'CAT',c:70,d:'4 abitanti, pannelli solari e buon isolamento: consuma poco e regge le ondate di caldo.'},
+studio:{n:'Studio tecnico',i:'CAT',c:70,d:'Attività programmabile: rilievi del terreno, progetti e certificati energetici.'},
+parco:{n:'Parco',i:'CAT',c:30,d:'Più verde in città: aumenta la felicità degli abitanti.'},
+antenna:{n:'Antenna',i:'INF',c:60,d:'Connette a internet le case entro 2 caselle (le vedi evidenziate in blu).'},
+server:{n:'Sala server',i:'INF',c:90,d:'Attività programmabile: backup dei dati, siti web e app per il comune.'},
+cyber:{n:'Cybersicurezza',i:'INF',c:80,d:'Protegge i dati della città dagli attacchi informatici.'},
+murale:{n:'Murale',i:'ART',c:25,d:'Un muro grigio diventa un’opera d’arte: +12 bellezza.'},
+piazza:{n:'Piazza',i:'ART',c:50,d:'Panchine, fontana e lampioni progettati con cura: +15 bellezza.'},
+atelier:{n:'Atelier di moda',i:'ART',c:70,d:'Attività programmabile: bozzetti, abiti su misura e collezioni. In più dà +10 bellezza alla città.'},
+oreficeria:{n:'Oreficeria',i:'ART',c:80,d:'Attività programmabile: anelli, orecchini e collane progettati e realizzati a mano. In più dà +8 bellezza alla città.'},
+arredo:{n:'Studio di arredamento',i:'ART',c:80,d:'Attività programmabile: progetti di interni e mobili di design. In più dà +8 bellezza alla città.'},
+negozio:{n:'Mercato',i:'AFM',c:50,d:'Attività programmabile: scegli cosa vendere, paghi la merce all\u2019inizio e incassi alla fine.'},
+turismo:{n:'Info turismo',i:'AFM',c:60,d:'Attività programmabile: visite e pacchetti turistici. Più la città è bella, più alto è il ricavo.'},
+banca:{n:'Banca',i:'AFM',c:90,d:'Gestisce bene i conti: +15% su tutte le entrate.'},
+asilo:{n:'Asilo',i:'SER',c:60,d:'Le famiglie con bambini piccoli vogliono un asilo vicino: le case entro 3 caselle pagano '+G(1)+' in più di tasse.'},
+scuola:{n:'Scuola',i:'SER',c:90,d:'Una scuola vicina rende il quartiere più vivibile: le case entro 3 caselle pagano '+G(1)+' in più di tasse.'},
+ospedale:{n:'Ospedale',i:'SER',c:120,d:'Cura gli abitanti e protegge la città dalle epidemie: le case entro 3 caselle pagano '+G(1)+' in più di tasse.'},
+riposo:{n:'Casa di riposo',i:'SER',c:80,d:'Assistenza per gli anziani della città: le case entro 3 caselle pagano '+G(1)+' in più di tasse.'}};
+const SERV=['asilo','scuola','ospedale','riposo'];
+const JOBS={asilo:2,scuola:2,ospedale:3,riposo:2,studio:2,negozio:2,atelier:2,oreficeria:2,arredo:2,server:2,turismo:1,banca:2,cyber:1};
+const PROG={
+studio:[['Rilievo di un terreno',5,30,13],['Certificato energetico',10,60,30],['Progetto di una casa',20,90,54]],
+server:[['Backup dei dati',5,30,13],['Sito web per un negozio',15,60,36],['App per il comune',40,150,110]],
+atelier:[['Bozzetti di moda',5,30,13],['Abito su misura',20,90,55],['Collezione di stagione',40,150,110]],
+oreficeria:[['Anello in argento',8,30,18],['Orecchini in filigrana',20,90,56],['Collana con corallo',40,150,112]],
+arredo:[['Progetto di una cameretta',6,30,15],['Sedia di design',18,90,52],['Arredi per la biblioteca',40,150,110]],
+negozio:[['Frutta e verdura',5,30,12],['Formaggi del territorio',15,60,34],['Cesti regalo',30,120,72]],
+turismo:[['Visita guidata in città',5,30,12],['Pacchetto weekend',20,90,52]]};
+const W=12,H=12,N=W*H,TW=32,TH=16,OX=384,OY=92,SIZES=[8,10,12],ECOST={10:300,12:600};
+const lo=()=>(W-S.sz)/2,inside=i=>{const[x,y]=[i%W,Math.floor(i/W)],a=lo();return x>=a&&y>=a&&x<a+S.sz&&y<a+S.sz};
+const pc=(s,k)=>((s.f.pc||{})[k]||0),qk=(s,k)=>((s.f.qok||{})[k]||0);
+const SF={
+CAT:[
+{t:'Arriva a 32 abitanti',p:m=>[m.ab,32],w:'Per far vivere bene tante persone servono case collegate da strade: è l’urbanistica, che studi al CAT.'},
+{t:'Costruisci 2 case in classe A',p:m=>[m.n.casaA,2],w:'Isolamento, pannelli solari, consumi ridotti: l’efficienza energetica degli edifici è una competenza chiave del CAT.'},
+{t:'Completa 3 produzioni nello studio tecnico',p:(m,s)=>[pc(s,'studio'),3],w:'Rilievi, progetti e certificati energetici sono il lavoro quotidiano di un tecnico delle costruzioni.'},
+{t:'Espandi la città a 10 × 10 caselle',p:(m,s)=>[s.sz>=10?1:0,1],w:'Decidere dove e come far crescere una città è pianificazione territoriale: si studia al CAT.'},
+{t:'Arriva a 100 abitanti',p:m=>[m.ab,100],w:'Una città grande ha bisogno di strade, case e servizi progettati insieme, non uno alla volta.'}],
+INF:[
+{t:'Costruisci un’antenna',p:m=>[m.n.antenna,1],w:'Un’antenna collega le case alla rete: le reti di comunicazione sono il cuore di Sistemi e reti, a Informatica.'},
+{t:'Connetti tutte le case abitate',p:m=>[m.inh>0&&m.conn===100?1:0,1],w:'Decidere dove mettere le antenne per coprire tutti è progettare una rete: lo fai a Informatica, in Sistemi e reti.'},
+{t:'Completa 3 produzioni nella sala server',p:(m,s)=>[pc(s,'server'),3],w:'Backup, siti web e app: i servizi digitali di una città li progettano e li gestiscono gli informatici.'},
+{t:'Supera un attacco informatico senza danni',p:(m,s)=>[s.f.cyberOk?1:0,1],w:'Difendere dati e servizi dagli attacchi è la cybersicurezza, che a Informatica si studia e si prova in laboratorio.'},
+{t:'Rispondi bene a 3 domande di Informatica',p:(m,s)=>[qk(s,'INF'),3],w:'Reti, algoritmi, sicurezza: sono gli argomenti che a Informatica diventano progetti veri.'}],
+ART:[
+{t:'Costruisci un murale',p:m=>[m.n.murale,1],w:'Un muro grigio diventa un’opera: progettare immagini per gli spazi pubblici è uno dei mestieri del design.'},
+{t:'Apri un atelier di moda',p:m=>[m.n.atelier,1],w:'Dal bozzetto al capo finito: al Liceo Artistico ci sono i laboratori di design della moda e del gioiello.'},
+{t:'Porta la bellezza a 60',p:m=>[m.bell,60],w:'Murales, piazze, arredo urbano: progettare spazi belli e vivibili è il lavoro del design che impari al Liceo Artistico.'},
+{t:'Completa 3 produzioni tra atelier, oreficeria e studio di arredamento',p:(m,s)=>[pc(s,'atelier')+pc(s,'oreficeria')+pc(s,'arredo'),3],w:'Abiti, gioielli e arredi: al Liceo Artistico un’idea diventa un oggetto reale, nei tre indirizzi del design.'},
+{t:'Rispondi bene a 3 domande del Liceo Artistico',p:(m,s)=>[qk(s,'ART'),3],w:'Prospettiva, colore, progettazione grafica: sono le basi di ogni percorso artistico.'}],
+AFM:[
+{t:'Completa una produzione al mercato',p:(m,s)=>[pc(s,'negozio'),1],w:'Comprare la merce, venderla e guadagnare la differenza: è il primo passo per capire come funziona un’impresa.'},
+{t:'Accumula un profitto di '+G(150)+' con le attività',p:(m,s)=>[s.f.profit||0,150],w:'Entrate, spese, investimenti che rendono: leggere i conti di un’organizzazione è economia aziendale, il cuore di AFM.'},
+{t:'Fai lavorare una banca',p:m=>[m.mult>1?1:0,1],w:'Le banche gestiscono il denaro e i prestiti: conoscere come funzionano è parte del percorso AFM.'},
+{t:'Metti da parte '+G(600),p:(m,s)=>[s.fondi,600],w:'Risparmiare per investire al momento giusto è gestione finanziaria: la studi in Amministrazione, finanza e marketing.'},
+{t:'Rispondi bene a 3 domande di AFM',p:(m,s)=>[qk(s,'AFM'),3],w:'Percentuali, contratti, marketing: strumenti che servono in ogni lavoro.'}],
+SER:[
+{t:'Costruisci un asilo',p:m=>[m.n.asilo,1],w:'L’asilo è il primo servizio che una giovane famiglia cerca quando sceglie dove vivere.'},
+{t:'Costruisci una scuola',p:m=>[m.n.scuola,1],w:'Scuole vicine alle case rendono un quartiere vivo e accogliente per le famiglie.'},
+{t:'Porta i servizi al 50%',p:m=>[m.serv,50],w:'Servizi ben distribuiti sul territorio fanno sì che nessun quartiere resti indietro.'},
+{t:'Costruisci tutti e quattro i servizi',p:m=>[['asilo','scuola','ospedale','riposo'].filter(k=>m.n[k]).length,4],w:'Asilo, scuola, ospedale e casa di riposo: una città pensa a tutte le età.'}]};
+const SFWIN=50,SFMIN=10,SFK=['CAT','INF','ART','AFM','SER'],SFTOT=SFK.reduce((a,k)=>a+SF[k].length,0),doneN=()=>SFK.reduce((a,k)=>a+Math.min(S.lv[k]||0,SF[k].length),0);
+let S,grp='CAT',msgT=0;
+const GRPN={CAT:'Costruire',INF:'Tecnologia',ART:'Arte',AFM:'Economia',SER:'Servizi'};
+const xy=i=>[i%W,Math.floor(i/W)];
+const cheb=(a,b)=>{const[p,q]=xy(a),[r,t]=xy(b);return Math.max(Math.abs(p-r),Math.abs(q-t))};
+const nb=i=>{const[x,y]=xy(i),o=[];if(x>0)o.push(i-1);if(x<W-1)o.push(i+1);if(y>0)o.push(i-W);if(y<H-1)o.push(i+W);return o};
+const isHouse=t=>t==='casa'||t==='casaA';
+const cen=i=>{const[x,y]=xy(i);return[OX+(x-y)*TW,OY+(x+y)*TH]};
+
+/* ---------- disegno isometrico ---------- */
+const P=(cx,cy,a,b,z=0)=>[cx+(a-b)*TW,cy+(a+b)*TH-z];
+const poly=(ps,f,x='')=>`<polygon points="${ps.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ')}" fill="${f}" ${x}/>`;
+const bil=(p00,p10,p11,p01,u,v)=>[p00[0]+(p10[0]-p00[0])*u+(p01[0]-p00[0])*v+(p00[0]-p10[0]+p11[0]-p01[0])*u*v,p00[1]+(p10[1]-p00[1])*u+(p01[1]-p00[1])*v+(p00[1]-p10[1]+p11[1]-p01[1])*u*v];
+function box(cx,cy,a,b,h,c,z=0){const q=(x,y,zz)=>P(cx,cy,x,y,zz);
+ return poly([q(-a,b,z),q(a,b,z),q(a,b,z+h),q(-a,b,z+h)],c[1])+poly([q(a,b,z),q(a,-b,z),q(a,-b,z+h),q(a,b,z+h)],c[2])+poly([q(-a,-b,z+h),q(a,-b,z+h),q(a,b,z+h),q(-a,b,z+h)],c[0])}
+const fL=(cx,cy,a,b,u0,u1,z0,z1,c)=>poly([P(cx,cy,-a+2*a*u0,b,z0),P(cx,cy,-a+2*a*u1,b,z0),P(cx,cy,-a+2*a*u1,b,z1),P(cx,cy,-a+2*a*u0,b,z1)],c);
+const fR=(cx,cy,a,b,u0,u1,z0,z1,c)=>poly([P(cx,cy,a,b-2*b*u0,z0),P(cx,cy,a,b-2*b*u1,z0),P(cx,cy,a,b-2*b*u1,z1),P(cx,cy,a,b-2*b*u0,z1)],c);
+function roof(cx,cy,a,b,h,rh,o,cf,cb,cg){const q=(x,y,z)=>P(cx,cy,x,y,z);
+ return poly([q(-a-o,-b-o,h),q(a+o,-b-o,h),q(a+o,0,h+rh),q(-a-o,0,h+rh)],cb)+poly([q(a,b,h),q(a,-b,h),q(a,0,h+rh)],cg)+poly([q(-a-o,b+o,h),q(a+o,b+o,h),q(a+o,0,h+rh),q(-a-o,0,h+rh)],cf)}
+const shadow=(cx,cy,a,b)=>poly([P(cx+5,cy,-a,-b),P(cx+5,cy,a,-b),P(cx+5,cy,a,b),P(cx+5,cy,-a,b)],'#0000002a');
+function tree(x,y,s=1){return`<ellipse cx="${x+3}" cy="${y}" rx="${7*s}" ry="${3*s}" fill="#0000002a"/><rect x="${x-1.5}" y="${y-8*s}" width="3" height="${8*s}" fill="#7a4b2a"/><circle cx="${x}" cy="${y-13*s}" r="${8*s}" fill="#2e8b3e"/><circle cx="${x+3*s}" cy="${y-11*s}" r="${5*s}" fill="#277a35"/><circle cx="${x-2.5*s}" cy="${y-16*s}" r="${3.5*s}" fill="#56b463"/>`}
+function art(t,cx,cy){let s='';const q=(a,b,z=0)=>P(cx,cy,a,b,z);
+ switch(t){
+ case'casa':s=shadow(cx,cy,.32,.3)+box(cx,cy,.32,.3,18,['#fff4e0','#f6e6c8','#dcc59f'])+fL(cx,cy,.32,.3,.55,.75,0,11,'#8a5330')+fL(cx,cy,.32,.3,.12,.38,7,13,'#8fd3ff')+fR(cx,cy,.32,.3,.3,.7,7,13,'#7cc0ea')+roof(cx,cy,.32,.3,18,13,.05,'#e4572e','#c24723','#dcc59f')+box(cx,cy,.05,.05,8,['#9b4a2f','#b35a3a','#8c3f26'],0).replace(/points/g,'transform="translate('+(TW*.12)+','+(-24)+')" points');break;
+ case'casaA':{s=shadow(cx,cy,.32,.3)+box(cx,cy,.32,.3,20,['#ffffff','#f1f4f6','#d7dee3'])+fL(cx,cy,.32,.3,.55,.75,0,11,'#3c6e4a')+fL(cx,cy,.32,.3,.12,.38,8,14,'#8fd3ff')+fR(cx,cy,.32,.3,.25,.75,8,14,'#7cc0ea')+roof(cx,cy,.32,.3,20,12,.05,'#6b7785','#59636f','#d7dee3');
+  const a=.37,b=.35,p00=q(-a,b,20),p10=q(a,b,20),p11=q(a,0,32),p01=q(-a,0,32);s+=poly([bil(p00,p10,p11,p01,.12,.18),bil(p00,p10,p11,p01,.88,.18),bil(p00,p10,p11,p01,.88,.85),bil(p00,p10,p11,p01,.12,.85)],'#1f4fa8','stroke="#7fb2ff" stroke-width=".8"');
+  const c=q(-.14,.3,6);s+=`<circle cx="${c[0]}" cy="${c[1]}" r="5.5" fill="#2fa84f" stroke="#fff"/><text x="${c[0]}" y="${c[1]+3}" font-size="8" font-weight="800" fill="#fff" text-anchor="middle" font-family="Nunito,sans-serif">A</text>`;break}
+ case'parco':s=poly([q(-.46,-.46),q(.46,-.46),q(.46,.46),q(-.46,.46)],'#5cb34f')+`<path d="M${q(-.46,.1)} Q${q(0,0)} ${q(.46,-.1)}" stroke="#e9d9b5" stroke-width="5" fill="none"/>`+tree(...q(-.22,-.25))+tree(...q(.25,-.2),1.1)+box(...q(-.05,.28),.12,.04,3,['#c08850','#a8743f','#8c5f31'])+tree(...q(.28,.3),.8);break;
+ case'antenna':{const top=q(0,0,52);s=shadow(cx,cy,.14,.14)+box(cx,cy,.14,.14,4,['#9aa7b5','#8594a4','#6d7b8b']);const bs=[q(-.1,.1,4),q(.1,.1,4),q(.1,-.1,4)];s+=bs.map(p=>`<line x1="${p[0]}" y1="${p[1]}" x2="${top[0]}" y2="${top[1]}" stroke="#5a6b80" stroke-width="2"/>`).join('');
+  for(let z=14;z<48;z+=10){const l=q(-.07*(1-z/55)-.01,.07*(1-z/55),z),r=q(.07*(1-z/55),.07*(1-z/55),z);s+=`<line x1="${l[0]}" y1="${l[1]}" x2="${r[0]}" y2="${r[1]}" stroke="#8597ad" stroke-width="1.5"/>`}
+  s+=`<circle cx="${top[0]}" cy="${top[1]}" r="3.5" fill="#1f6feb"/><g class="sig" fill="none" stroke="#1f6feb" stroke-width="2.2" stroke-linecap="round"><path d="M${top[0]-7},${top[1]-6}a9 9 0 0 0 0 12M${top[0]+7},${top[1]-6}a9 9 0 0 1 0 12M${top[0]-12},${top[1]-10}a15 15 0 0 0 0 20M${top[0]+12},${top[1]-10}a15 15 0 0 1 0 20"/></g>`;break}
+ case'server':s=shadow(cx,cy,.34,.28)+box(cx,cy,.34,.28,26,['#4b5f78','#2b3a4e','#1d2939']);[5,12,19].forEach((z,k)=>{s+=fL(cx,cy,.34,.28,.1,.9,z,z+4.5,'#0f1826');const l=P(cx,cy,-.34+.68*.16,.28,z+2.2),l2=P(cx,cy,-.34+.68*.3,.28,z+2.2);s+=`<circle cx="${l[0]}" cy="${l[1]}" r="1.3" fill="#38e07b"/><circle cx="${l2[0]}" cy="${l2[1]}" r="1.3" fill="${k%2?'#58a6ff':'#38e07b'}"/>`});s+=box(cx,cy,.1,.1,5,['#9aa7b5','#8594a4','#6d7b8b'],26);break;
+ case'cyber':{s=shadow(cx,cy,.3,.3)+box(cx,cy,.3,.3,22,['#eef3fb','#e2e9f4','#c6d3e6'])+fL(cx,cy,.3,.3,.1,.9,11,16,'#8fd3ff')+fR(cx,cy,.3,.3,.1,.9,11,16,'#7cc0ea')+fL(cx,cy,.3,.3,.4,.6,0,8,'#5a6b80');const c=q(0,0,42);
+  s+=`<g transform="translate(${c[0]},${c[1]})"><path d="M0-11 9-8v6C9 5 5 9 0 11-5 9-9 5-9-2v-6Z" fill="#1f6feb" stroke="#fff" stroke-width="1.5"/><rect x="-3.5" y="-2" width="7" height="6" rx="1" fill="#fff"/><path d="M-2-2v-2.5a2 2 0 0 1 4 0V-2" fill="none" stroke="#fff" stroke-width="1.5"/></g>`;break}
+ case'murale':{s=shadow(cx,cy,.42,.07)+box(cx,cy,.42,.07,22,['#d9cbb5','#f4ecdf','#cbbca3']);const a=.42,b=.07,p00=P(cx,cy,-a,b,0),p10=P(cx,cy,a,b,0),p11=P(cx,cy,a,b,22),p01=P(cx,cy,-a,b,22);const Q=(u0,u1,v0,v1,c)=>poly([bil(p00,p10,p11,p01,u0,v0),bil(p00,p10,p11,p01,u1,v0),bil(p00,p10,p11,p01,u1,v1),bil(p00,p10,p11,p01,u0,v1)],c);
+  s+=Q(.04,.3,.15,.85,'#d6336c')+Q(.3,.52,.15,.6,'#f2b705')+Q(.3,.52,.6,.85,'#1f6feb')+Q(.52,.75,.15,.85,'#2fa84f')+Q(.75,.96,.35,.85,'#8e44d6')+Q(.12,.2,.45,.6,'#fff')+Q(.6,.68,.5,.65,'#ffd23f');break}
+ case'piazza':{s=poly([q(-.47,-.47),q(.47,-.47),q(.47,.47),q(-.47,.47)],'#eadfc8')+poly([q(-.3,-.3),q(.3,-.3),q(.3,.3),q(-.3,.3)],'none','stroke="#cdb994" stroke-width="1.5"');const f=q(0,0);
+  s+=`<ellipse cx="${f[0]}" cy="${f[1]+2}" rx="15" ry="7.5" fill="#b59a6c"/><ellipse cx="${f[0]}" cy="${f[1]}" rx="15" ry="7.5" fill="#c9ae80"/><ellipse cx="${f[0]}" cy="${f[1]}" rx="11" ry="5.5" fill="#58b7f0"/><path d="M${f[0]},${f[1]} q-4 -10 0 -14 q4 4 0 14" fill="#bfe8ff"/>`;
+  s+=box(...q(-.33,.05),.03,.13,3,['#d6336c','#c02a5f','#a3214f'])+box(...q(.05,.34),.13,.03,3,['#d6336c','#c02a5f','#a3214f']);const l=q(.32,-.3);s+=`<line x1="${l[0]}" y1="${l[1]}" x2="${l[0]}" y2="${l[1]-26}" stroke="#3b3b3b" stroke-width="2"/><circle cx="${l[0]}" cy="${l[1]-27}" r="4" fill="#ffd23f"/>`;break}
+ case'atelier':s=shadow(cx,cy,.3,.28)+box(cx,cy,.3,.28,24,['#ffd6e6','#ffe3ee','#f0b8cd'])+fL(cx,cy,.3,.28,.12,.88,2,12,'#bfe8ff')+fR(cx,cy,.3,.28,.3,.7,8,16,'#d7f0ff')+poly([q(-.3,.28,18),q(.3,.28,18),q(.3,.44,11),q(-.3,.44,11)],'#d6336c')+[0,1,2,3,4,5].filter(k=>k%2).map(k=>poly([q(-.3+.1*k,.28,18),q(-.2+.1*k,.28,18),q(-.2+.1*k,.44,11),q(-.3+.1*k,.44,11)],'#fff')).join('')+box(cx,cy,.32,.3,2,['#c02a5f','#d6336c','#a3214f'],24)+(()=>{const d=P(cx,cy,-.3+.6*.35,.28,2);return`<path d="M${d[0]-2},${d[1]-9}h5l-1 3 3 6h-9l3-6Z" fill="#d6336c"/>`})()+(()=>{const r=P(cx,cy,-.3+.6*.72,.28,6);return`<circle cx="${r[0]}" cy="${r[1]}" r="3" fill="none" stroke="#f2b705" stroke-width="1.8"/>`})();break;
+ case'oreficeria':{s=shadow(cx,cy,.3,.28)+box(cx,cy,.3,.28,22,['#2b4654','#20343f','#1b2c36'])+fL(cx,cy,.3,.28,.1,.62,3,14,'#bfe8ff')+fL(cx,cy,.3,.28,.72,.9,0,11,'#8a5a2b')+fR(cx,cy,.3,.28,.25,.75,7,14,'#9fd2ee');
+  s+=poly([q(-.3,.28,18),q(.3,.28,18),q(.3,.42,12),q(-.3,.42,12)],'#f2b705')+[1,3,5].map(k=>poly([q(-.3+.1*k,.28,18),q(-.2+.1*k,.28,18),q(-.2+.1*k,.42,12),q(-.3+.1*k,.42,12)],'#20343f')).join('')+box(cx,cy,.32,.3,2,['#f2b705','#e0a800','#c49200'],22);
+  const w=P(cx,cy,-.3+.6*.36,.28,8);s+=`<path d="M${w[0]-6} ${w[1]-4}q6 7 12 0" fill="none" stroke="#f2b705" stroke-width="1.6"/><circle cx="${w[0]}" cy="${w[1]+3}" r="1.6" fill="#e0234e"/><circle cx="${w[0]+8}" cy="${w[1]-3}" r="2.4" fill="none" stroke="#f2b705" stroke-width="1.3"/>`;
+  const g=q(0,0,30);s+=`<use href="#g-diamante" x="${g[0]-7}" y="${g[1]-10}" width="14" height="12"/>`;break}
+ case'arredo':{s=shadow(cx,cy,.32,.28)+box(cx,cy,.32,.28,22,['#f3e6d3','#ead9bf','#d4bf9c'])+fL(cx,cy,.32,.28,.08,.92,2,15,'#d7f0ff')+fR(cx,cy,.32,.28,.3,.7,7,15,'#c6e6f7')+fR(cx,cy,.32,.28,.15,.85,16.5,20.5,'#8a5a2b')+box(cx,cy,.34,.3,3,['#8a5a2b','#7a4b2a','#5f3a20'],22);
+  const c=P(cx,cy,-.32+.64*.3,.28,3),l=P(cx,cy,-.32+.64*.7,.28,3);s+=`<path d="M${c[0]-3} ${c[1]-1}v-8M${c[0]-3} ${c[1]-5}h6v4M${c[0]+3} ${c[1]-5}v4" stroke="#d6336c" stroke-width="1.8" fill="none" stroke-linecap="round"/><line x1="${l[0]}" y1="${l[1]-1}" x2="${l[0]}" y2="${l[1]-10}" stroke="#555" stroke-width="1.2"/><path d="M${l[0]-3.5} ${l[1]-9}h7l-2-4h-3Z" fill="#f2b705"/>`;break}
+ case'negozio':{s=shadow(cx,cy,.32,.2)+box(cx,cy,.32,.2,8,['#d9a066','#c98a4a','#a86b33']);[[-.3,.18],[.3,.18],[.3,-.18]].forEach(([a,b])=>{const p=q(a,b,8),p2=q(a,b,20);s+=`<line x1="${p[0]}" y1="${p[1]}" x2="${p2[0]}" y2="${p2[1]}" stroke="#8a5a2b" stroke-width="2"/>`});
+  ['#e4572e','#f28c28','#7cc46a','#ffd23f','#e4572e'].forEach((c,k)=>{const p=q(-.22+k*.11,.05,10);s+=`<circle cx="${p[0]}" cy="${p[1]}" r="3" fill="${c}"/>`});s+=roof(cx,cy,.32,.2,20,7,.06,'#f2b705','#d99f00','#f6d36b');const a=.38,b=.26,p00=q(-a,b,20),p10=q(a,b,20),p11=q(a,0,27),p01=q(-a,0,27);for(let k=1;k<8;k+=2)s+=poly([bil(p00,p10,p11,p01,k/8,0),bil(p00,p10,p11,p01,(k+1)/8,0),bil(p00,p10,p11,p01,(k+1)/8,1),bil(p00,p10,p11,p01,k/8,1)],'#fff');break}
+ case'banca':{s=shadow(cx,cy,.38,.34)+box(cx,cy,.4,.36,3,['#d8cba8','#cdbf9e','#b8a982'])+box(cx,cy,.34,.3,22,['#f4ecd8','#efe5cc','#d8cba8'],3);for(let k=0;k<4;k++)s+=fL(cx,cy,.34,.3,.08+k*.24,.18+k*.24,3,25,'#fbf6ea');s+=box(cx,cy,.36,.32,3,['#e3d7bb','#d8cba8','#c4b48f'],25)+roof(cx,cy,.34,.3,28,10,.03,'#f2b705','#d39c00','#e6c35a');const g=q(-.3,.3,32);s+=`<use href="#g-rubino" x="${g[0]-5}" y="${g[1]-8}" width="12" height="10"/>`;break}
+ case'scuola':{s=shadow(cx,cy,.4,.36)+box(cx,cy,.4,.36,24,['#fde9b8','#fbe1a0','#e8c77a']);[4,14].forEach(z=>{for(let k=0;k<4;k++)s+=fL(cx,cy,.4,.36,.06+k*.24,.2+k*.24,z,z+6,'#8fd3ff');for(let k=0;k<3;k++)s+=fR(cx,cy,.4,.36,.1+k*.3,.3+k*.3,z,z+6,'#7cc0ea')});
+  s+=fL(cx,cy,.4,.36,.44,.56,0,9,'#8a5330')+box(cx,cy,.42,.38,3,['#e4572e','#d24c25','#b5401f'],24);const f=P(cx,cy,.25,-.2,27);s+=`<line x1="${f[0]}" y1="${f[1]}" x2="${f[0]}" y2="${f[1]-20}" stroke="#555" stroke-width="1.5"/><rect x="${f[0]}" y="${f[1]-20}" width="4" height="7" fill="#1fa85a"/><rect x="${f[0]+4}" y="${f[1]-20}" width="4" height="7" fill="#fff"/><rect x="${f[0]+8}" y="${f[1]-20}" width="4" height="7" fill="#e0234e"/>`;const ck=P(cx,cy,-.4+.8*.5,.36,19.5);s+=`<circle cx="${ck[0]}" cy="${ck[1]}" r="3.2" fill="#fff" stroke="#555"/><path d="M${ck[0]} ${ck[1]}v-2M${ck[0]} ${ck[1]}h1.6" stroke="#555" stroke-width=".8"/>`;break}
+ case'asilo':{s=poly([P(cx,cy,-.47,.05),P(cx,cy,.47,.05),P(cx,cy,.47,.47),P(cx,cy,-.47,.47)],'#f6e7a1')+shadow(cx,cy,.3,.22)+box(cx-8,cy-4,.3,.2,14,['#fff','#e8f6ff','#c9e6f5'])+fL(cx-8,cy-4,.3,.2,.15,.4,4,10,'#ffd23f')+fL(cx-8,cy-4,.3,.2,.6,.85,4,10,'#7cc46a')+roof(cx-8,cy-4,.3,.2,14,9,.05,'#8e44d6','#7a36bd','#c9e6f5');
+  const sl=P(cx,cy,.22,.3);s+=`<path d="M${sl[0]-10} ${sl[1]-12}l10 10" stroke="#e4572e" stroke-width="3" stroke-linecap="round"/><path d="M${sl[0]-10} ${sl[1]-12}v12M${sl[0]-13} ${sl[1]-12}v12" stroke="#555" stroke-width="1.2"/>`;const bl=P(cx,cy,-.25,.32);s+=`<circle cx="${bl[0]}" cy="${bl[1]-3}" r="3" fill="#1f6feb"/><circle cx="${bl[0]+8}" cy="${bl[1]+1}" r="2.5" fill="#e0234e"/>`;break}
+ case'ospedale':{s=shadow(cx,cy,.36,.32)+box(cx,cy,.36,.32,36,['#ffffff','#f3f6f9','#d9e1e8']);[5,14,23].forEach(z=>{for(let k=0;k<4;k++)s+=fL(cx,cy,.36,.32,.06+k*.24,.2+k*.24,z,z+5,'#a9d8f5');for(let k=0;k<3;k++)s+=fR(cx,cy,.36,.32,.1+k*.3,.28+k*.3,z,z+5,'#93c8ea')});
+  s+=fL(cx,cy,.36,.32,.4,.6,0,8,'#5fb7e8')+box(cx,cy,.38,.34,2,['#cfd8df','#c2ccd4','#aab6c0'],36);const h=P(cx,cy,0,0,46);s+=`<rect x="${h[0]-8}" y="${h[1]-8}" width="16" height="16" rx="3" fill="#1f6feb" stroke="#fff" stroke-width="1.5"/><text x="${h[0]}" y="${h[1]+4.5}" font-size="13" font-weight="800" fill="#fff" text-anchor="middle" font-family="Nunito,sans-serif">H</text>`;break}
+ case'riposo':{s=shadow(cx,cy,.4,.24)+box(cx,cy,.4,.24,16,['#fdebd3','#fbe3c4','#e9c99f'])+roof(cx,cy,.4,.24,16,9,.05,'#c0703a','#a85f2f','#e9c99f');for(let k=0;k<4;k++)s+=fL(cx,cy,.4,.24,.07+k*.24,.2+k*.24,5,11,'#8fd3ff');
+  s+=tree(...P(cx,cy,.3,.38),.7)+box(...P(cx,cy,-.18,.42),.1,.03,3,['#b07a45','#9a6a3c','#7f5630']);break}
+ case'studio':{s=shadow(cx,cy,.3,.28)+box(cx,cy,.3,.28,30,['#e6eef5','#dfe8f0','#c3d0dc']);[5,13,21].forEach(z=>{[[.08,.28],[.4,.6],[.72,.92]].forEach(([u0,u1])=>{s+=fL(cx,cy,.3,.28,u0,u1,z,z+5,'#8fd3ff')+fR(cx,cy,.3,.28,u0,u1,z,z+5,'#7cc0ea')})});
+  s+=box(cx,cy,.31,.29,3,['#e4572e','#d24c25','#b5401f'],30);const r=P(cx,cy,-.1,-.05,33);s+=`<rect x="${r[0]-7}" y="${r[1]-9}" width="14" height="9" fill="#1f4fa8" stroke="#fff"/><path d="M${r[0]-5} ${r[1]-3}h4v-4h5" stroke="#fff" fill="none" stroke-width=".8"/>`;break}
+ case'turismo':{s=shadow(cx,cy,.2,.2)+box(cx,cy,.2,.2,16,['#fff6d6','#fff1c2','#eadb9f'])+fL(cx,cy,.2,.2,.15,.85,6,13,'#8fd3ff')+box(cx,cy,.26,.26,3,['#f2b705','#e0a800','#c49200'],16);const p=q(.34,.28),t=[p[0],p[1]-30];
+  s+=`<line x1="${p[0]}" y1="${p[1]}" x2="${t[0]}" y2="${t[1]}" stroke="#555" stroke-width="2"/><circle cx="${t[0]}" cy="${t[1]}" r="7" fill="#1f6feb" stroke="#fff" stroke-width="1.5"/><rect x="${t[0]-1}" y="${t[1]-2}" width="2" height="6" fill="#fff"/><circle cx="${t[0]}" cy="${t[1]-4}" r="1.2" fill="#fff"/>`;break}
+ }return s}
+function roadArt(i,cx,cy){const g=S.g,[x,y]=xy(i),q=(a,b)=>P(cx,cy,a,b);let s=poly([q(-.5,-.5),q(.5,-.5),q(.5,.5),q(-.5,.5)],'#6d7480','stroke="#9aa1ab" stroke-width="1"');
+ const dirs=[[x<W-1&&g[i+1]==='strada',.5,0],[x>0&&g[i-1]==='strada',-.5,0],[y<H-1&&g[i+W]==='strada',0,.5],[y>0&&g[i-W]==='strada',0,-.5]];
+ dirs.forEach(([ok,a,b])=>{if(ok){const e=q(a*.95,b*.95);s+=`<line x1="${cx}" y1="${cy}" x2="${e[0]}" y2="${e[1]}" stroke="#fff" stroke-width="1.6" stroke-dasharray="5 5"/>`}});return s}
+const grassCol=i=>((i*7919)%5<2)?'#8ad072':'#80c86a';
+function mini(t){const g=poly([P(0,0,-.5,-.5),P(0,0,.5,-.5),P(0,0,.5,.5),P(0,0,-.5,.5)],'#86cc70');
+ let inner;if(t==='strada'){const a=P(0,0,-.45,0),b=P(0,0,.45,0);inner=poly([P(0,0,-.5,-.5),P(0,0,.5,-.5),P(0,0,.5,.5),P(0,0,-.5,.5)],'#6d7480')+`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#fff" stroke-width="1.6" stroke-dasharray="5 5"/>`}else inner=art(t,0,0);
+ return`<svg class="mini" viewBox="-36 -60 72 78" aria-hidden="true">${g}${inner}</svg>`}
+
+/* ---------- stato e regole ---------- */
+function fresh(lim=1800){const g=Array(N).fill(''),o=2,set=(x,y,t)=>g[(y+o)*W+x+o]=t;for(let x=0;x<8;x++)set(x,3,'strada');for(let y=0;y<8;y++)set(2,y,'strada');for(let x=3;x<7;x++)set(x,6,'strada');set(6,4,'strada');set(6,5,'strada');set(1,2,'casa');set(3,4,'casa');set(3,2,'piazza');set(0,5,'parco');set(5,1,'parco');set(4,7,'parco');
+return{lim,el:0,over:false,lv:{CAT:0,INF:0,ART:0,AFM:0,SER:0},g,sz:8,jb:{},pr:Array(N).fill(0),day:1,dt:0,fondi:600,sel:null,done:[],sp:{CAT:0,INF:0,ART:0,AFM:0},f:{},log:['Giornata 1: il sindaco riceve un piccolo quartiere con strade, una piazza, tre parchi e le prime due case. Ora tocca a te!'],u:[],tut:0,tb:{}}}
+function metr(s){const g=s.g,n={};Object.keys(B).forEach(k=>n[k]=0);g.forEach(t=>{if(t)n[t]++});
+const inhI=g.map((t,i)=>isHouse(t)&&nb(i).some(j=>g[j]==='strada')?i:-1).filter(i=>i>=0);
+const ant=g.map((t,i)=>t==='antenna'?i:-1).filter(i=>i>=0);
+const cov=inhI.filter(i=>ant.some(a=>cheb(a,i)<=2));
+const ab=inhI.length*4,conn=inhI.length?Math.round(cov.length/inhI.length*100):0;
+const bell=Math.min(100,n.murale*12+n.piazza*15+n.atelier*10+n.oreficeria*8+n.arredo*8+n.parco*4);
+const verde=Math.min(100,n.parco*20+n.casaA*12);
+const lav=inhI.length*2;let used=0;const staff=new Set(),need=[];g.forEach((t,i)=>{const j=JOBS[t];if(!j)return;if(used+j<=lav){used+=j;staff.add(i)}else need.push(i)});
+const sn=k=>[...staff].filter(i=>g[i]===k).length;
+let shop=0;staff.forEach(i=>{if(g[i]==='negozio')shop+=3*inhI.filter(h=>cheb(h,i)<=2).length});
+const tur=Math.round(bell/3)*sn('turismo'),srv=sn('server')*(conn>=50?20:4),atl=sn('atelier')*15;
+const mult=1+Math.min(0.45,0.15*sn('banca'));
+const svI=[...staff].filter(i=>SERV.includes(g[i]));const sc={};let svTot=0;inhI.forEach(h=>{const k=new Set(svI.filter(j=>cheb(j,h)<=3).map(j=>g[j])).size;sc[h]=k;svTot+=k});
+const serv=inhI.length?Math.round(svTot/(inhI.length*4)*100):0;
+const fel=Math.round((conn+bell+verde+serv)/4);
+const man=g.filter(t=>t&&t!=='strada').length+2*g.filter(t=>SERV.includes(t)).length;
+const inc=Math.round((ab+svTot)*mult)-man;
+return{sc,serv,osp:sn('ospedale'),rip:sn('riposo'),mult,n,inh:inhI.length,inhI,cov,ab,conn,bell,verde,fel,inc,man,shop,tur,srv,atl,lav,used,staff,need,cyb:sn('cyber')}}
+function tileLabel(i,m){const t=S.g[i],[x,y]=xy(i);let l=`Casella ${x+1},${y+1}: `+(t?B[t].n:'prato libero');
+if(isHouse(t))l+=m.inhI.includes(i)?(m.cov.includes(i)?', abitata e connessa':', abitata, senza internet'):', vuota: manca una strada';if(JOBS[t])l+=m.staff.has(i)?', con i lavoratori':', mancano lavoratori';return l}
+
+/* ---------- omini ---------- */
+const PP=[],SH=['#e4572e','#1f6feb','#d6336c','#f2b705','#2fa84f','#8e44d6','#ff8c42','#00a6a6'],SK=['#f1c7a3','#d9a37c','#a86f4c','#7a4a2e'],HR=['#2b1d14','#5a3a1e','#c9a05a','#1a1a1a','#8c3b1f'];
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let DG=[];
+function nextRoad(i,prev){let o=nb(i).filter(j=>S.g[j]==='strada'&&j!==prev);if(!o.length)o=nb(i).filter(j=>S.g[j]==='strada');return o.length?o[Math.floor(Math.random()*o.length)]:i}
+function mkPerson(r){const k=PP.length+Math.floor(Math.random()*50),el=document.createElementNS('http://www.w3.org/2000/svg','g');
+ el.innerHTML=`<g class="pf"><ellipse rx="3.4" ry="1.4" fill="#0003"/><line class="lg" x1="-1" y1="-5" x2="-1" y2="0" stroke="#2b2b3a" stroke-width="1.7" stroke-linecap="round"/><line class="lg lg2" x1="1" y1="-5" x2="1" y2="0" stroke="#2b2b3a" stroke-width="1.7" stroke-linecap="round"/><rect x="-2.6" y="-10.5" width="5.2" height="6" rx="2" fill="${SH[k%SH.length]}"/><circle cy="-13" r="2.4" fill="${SK[k%SK.length]}"/><path d="M-2.5-13.4a2.5 2.5 0 0 1 5 0Z" fill="${HR[k%HR.length]}"/></g>`;
+ const p={a:r,b:nextRoad(r,-1),t:Math.random(),sp:.35+Math.random()*.3,off:(Math.random()<.5?-1:1)*(3+Math.random()*3),el,pf:el.firstChild};PP.push(p);return p}
+function place(p){const A=cen(p.a),Bc=cen(p.b);let x=A[0]+(Bc[0]-A[0])*p.t,y=A[1]+(Bc[1]-A[1])*p.t;const dx=Bc[0]-A[0],dy=Bc[1]-A[1],L=Math.hypot(dx,dy);
+ if(L){x+=-dy/L*p.off;y+=dx/L*p.off;p.pf.setAttribute('transform',dx<0?'scale(-1,1)':'')}
+ p.el.setAttribute('transform',`translate(${x.toFixed(1)},${y.toFixed(1)})`);const ti=p.t<.5?p.a:p.b,[gx,gy]=xy(ti),g=DG[gx+gy];if(g&&p.el.parentNode!==g)g.appendChild(p.el)}
+function syncPeople(m){const want=Math.min(30,Math.round(m.inh*1.7));
+ for(let k=PP.length-1;k>=0;k--){const p=PP[k];if(S.g[p.a]!=='strada'||S.g[p.b]!=='strada'||k>=want){p.el.remove();PP.splice(k,1)}}
+ let tries=0;while(PP.length<want&&tries++<60){const h=m.inhI[Math.floor(Math.random()*m.inhI.length)];const r=nb(h).filter(j=>S.g[j]==='strada');if(!r.length)continue;mkPerson(r[Math.floor(Math.random()*r.length)])}
+ PP.forEach(p=>{p.el.remove();place(p)})}
+const DAY=20,CAP=3;let M=null;
+const gemOf=v=>v>=25?'rubino':v>=10?'smeraldo':v>=5?'ametista':'citrino';
+function prodVal(i,m){return isHouse(S.g[i])&&m.inhI.includes(i)?4+(m.sc[i]||0):0}
+const revOf=(t,k,m)=>{const r=PROG[t][k][3];return t==='turismo'?Math.round(r*(1+m.bell/100)):r};
+const dur=x=>x<60?x+' s':Math.floor(x/60)+' min'+(x%60?' '+x%60+' s':'');
+function drawProd(m){let s='';for(let i=0;i<N;i++){const t=S.g[i],c=cen(i),y=c[1]-58;
+ if(PROG[t]){const col=IND[B[t].i].c,jb=S.jb[i];s+=`<g transform="translate(${c[0]},${y})"><rect x="-11" y="10" width="22" height="4" rx="2" fill="#0005"/><rect id="pf${i}" x="-11" y="10" width="0" height="4" rx="2" fill="${col}"/>
+ <g id="pb${i}" class="bub" data-i="${i}" style="display:none"><g><circle r="10" fill="#fff" stroke="#14213d" stroke-width="1.2"/><use href="#g-${gemOf(jb?jb.r:10)}" x="-7" y="-6.5" width="14" height="11.5"/><text id="pn${i}" x="0" y="-12" font-size="10" font-weight="800" text-anchor="middle" fill="#14213d" stroke="#fff" stroke-width="3" paint-order="stroke" font-family="Nunito,sans-serif"></text></g></g>
+ <g id="pi${i}" class="bub" data-o="${i}" style="display:none"><g><circle r="9" fill="${col}" stroke="#fff" stroke-width="1.5"/><path d="M-2.5-4.5 4.5 0-2.5 4.5Z" fill="#fff"/></g></g></g>`;continue}
+ const v=prodVal(i,m);if(!v){S.pr[i]=0;continue}
+ s+=`<g transform="translate(${c[0]},${y})"><rect x="-11" y="10" width="22" height="4" rx="2" fill="#0005"/><rect id="pf${i}" x="-11" y="10" width="0" height="4" rx="2" fill="#38e07b"/><g id="pb${i}" class="bub" data-i="${i}" style="display:none"><g><circle r="10" fill="#fff" stroke="#14213d" stroke-width="1.2"/><use href="#g-${gemOf(v)}" x="-7" y="-6.5" width="14" height="11.5"/><text id="pn${i}" x="0" y="-12" font-size="10" font-weight="800" text-anchor="middle" fill="#14213d" stroke="#fff" stroke-width="3" paint-order="stroke" font-family="Nunito,sans-serif"></text></g></g></g>`}
+ $('prod').innerHTML=s;updProd()}
+const vis=(el,on)=>{if(el&&(el.style.display!=='none')!==on)el.style.display=on?'':'none'};
+function updProd(){if(!M)return;for(let i=0;i<N;i++){const f=document.getElementById('pf'+i);if(!f)continue;const b=document.getElementById('pb'+i),n=document.getElementById('pn'+i);
+ if(PROG[S.g[i]]){const jb=S.jb[i],st=M.staff.has(i);f.setAttribute('width',jb?(22*Math.min(1,jb.t/jb.d)).toFixed(1):'0');const ready=!!jb&&jb.t>=jb.d;vis(b,ready);vis(document.getElementById('pi'+i),!jb&&st);
+  if(ready){const t='+'+Math.round(jb.r*M.mult);if(n.textContent!==t)n.textContent=t}continue}
+ const p=S.pr[i]||0,r=Math.floor(p);f.setAttribute('width',(22*(r>=CAP?1:p-r)).toFixed(1));vis(b,r>=1);if(r>=1){const t='+'+Math.round(r*prodVal(i,M)*M.mult);if(n.textContent!==t)n.textContent=t}}}
+function fly(i,v){if(reduce)return;const c=cen(i),el=document.createElementNS('http://www.w3.org/2000/svg','g');el.setAttribute('class','float');el.innerHTML=`<g transform="translate(${c[0]-12},${c[1]-62})"><use href="#g-${gemOf(v)}" width="12" height="10"/><text x="14" y="9" font-size="11" font-weight="800" fill="#14213d" stroke="#fff" stroke-width="3" paint-order="stroke" font-family="Nunito,sans-serif">+${v}</text></g>`;$('fx').appendChild(el);setTimeout(()=>el.remove(),1600)}
+function collect(i,quiet){const t=S.g[i];
+ if(PROG[t]){const jb=S.jb[i];if(!jb||jb.t<jb.d)return 0;const v=Math.round(jb.r*M.mult);S.fondi+=v;S.f.coll=(S.f.coll||0)+v;S.f.profit=(S.f.profit||0)+(v-jb.c);S.f.pc=S.f.pc||{};S.f.pc[t]=(S.f.pc[t]||0)+1;S.jb[i]=null;fly(i,v);
+  if(!quiet)showCode(`function raccogli(attivita) {\n  let ricavo = attivita.ricavo * bonusBanca;   // ${jb.r} × ${M.mult.toFixed(2)} = ${v}\n  let profitto = ricavo - attivita.costo;      // ${v} - ${jb.c} = ${v-jb.c}\n  scrigno = scrigno + ricavo;                  // ${S.fondi-v} + ${v} = ${S.fondi}\n  profittoTotale = profittoTotale + profitto;  // ora ${S.f.profit}\n}\nraccogli(${CN(t)});   // "${PROG[t][jb.k][0]}"`);
+  if(!quiet)say(`${PROG[t][jb.k][0]}: incassi ${G(v)}. Avevi speso ${G(jb.c)}, quindi il profitto è ${G(v-jb.c)}.`);return v}
+ const r=Math.floor(S.pr[i]||0);if(r<1)return 0;const v=Math.round(r*prodVal(i,M)*M.mult);S.pr[i]-=r;S.fondi+=v;S.f.coll=(S.f.coll||0)+v;fly(i,v);
+ if(!quiet){say(`Hai raccolto ${G(v)} da: ${B[t].n}.`);showCode(`function raccogli(casa) {\n  let gemme = casa.pronte * casa.tassa;   // ${r} × ${prodVal(i,M)} = ${r*prodVal(i,M)}\n  gemme = gemme * bonusBanca;             // × ${M.mult.toFixed(2)} = ${v}\n  scrigno = scrigno + gemme;              // ${S.fondi-v} + ${v} = ${S.fondi}\n  casa.pronte = 0;\n}\nraccogli(casa(${pos(i)}));`)}return v}
+function openProg(i){const t=S.g[i],m=metr(S),jb=S.jb[i],st=m.staff.has(i),col=IND[B[t].i].c;let body='';
+ if(!st)body+=`<p style="color:#d93025;font-weight:700">Mancano lavoratori: servono ${JOBS[t]} persone. Costruisci altre case per farla lavorare.</p>`;
+ if(jb&&jb.t<jb.d)body+=`<p><b>In produzione: ${PROG[t][jb.k][0]}</b>. Mancano ${dur(Math.ceil(jb.d-jb.t))}.</p><div class="bar" style="margin-bottom:12px"><i style="width:${Math.round(jb.t/jb.d*100)}%;background:${col}"></i></div>`;
+ if(jb&&jb.t>=jb.d)body+=`<p><b>${PROG[t][jb.k][0]} è pronto!</b></p><button class="btn go" data-pick="${i}" style="margin-bottom:12px">Raccogli ${G(Math.round(jb.r*m.mult))}</button>`;
+ body+=`<p>Scegli cosa produrre. Paghi il <b>costo</b> all’inizio e incassi il <b>ricavo</b> alla fine. Il <b>profitto</b> è quello che ti resta: ricavo − costo. Nello scrigno hai gemme per un valore di ${S.fondi}.</p><div class="plist">`+PROG[t].map((p,k)=>{const r=revOf(t,k,m),ok=!jb&&st&&S.fondi>=p[1];
+  return`<div class="prow"><div><b>${p[0]}</b><br><span class="pd">Durata ${dur(p[2])}</span></div><button class="btn${ok?' go':''}" data-start="${i}:${k}" ${ok?'':'disabled'}>Avvia</button><div class="ps"><span>Costo<b>${p[1]}</b></span><span>Ricavo<b>${r}</b></span><span class="pp">Profitto<b>+${r-p[1]}</b></span></div></div>`}).join('')+'</div>';
+ if(m.n.banca)body+=`<p style="font-size:14px">La banca aggiunge il ${Math.round((m.mult-1)*100)}% a tutto ciò che incassi.</p>`;
+ modal(col,`${B[t].n}: programma la produzione`,body,'',jb?'Chiudi':'Non ora')}
+function startProg(i,k){const t=S.g[i],m=metr(S),p=PROG[t][k];if(S.jb[i]||!m.staff.has(i)||S.fondi<p[1])return;S.fondi-=p[1];S.jb[i]={k,t:0,d:p[2],c:p[1],r:revOf(t,k,m)};showCode(`function avviaProduzione(attivita, prodotto) {\n  if (attivita.lavoratori < ${JOBS[t]}) return "Mancano lavoratori";   // falso\n  if (scrigno < prodotto.costo) return "Servono più gemme";      // falso\n  scrigno = scrigno - prodotto.costo;      // ${S.fondi+p[1]} - ${p[1]} = ${S.fondi}\n  attivita.timer = prodotto.durata;        // ${p[2]} secondi\n  attivita.ricavo = prodotto.ricavo;       // ${S.jb[i].r}\n}\navviaProduzione(${CN(t)}, "${p[0]}");\n// profitto previsto = ${S.jb[i].r} - ${p[1]} = ${S.jb[i].r-p[1]}`);
+ $('modal').classList.remove('open');say(`${B[t].n}: avviata la produzione «${p[0]}». Pronta tra ${dur(p[2])}.`);render()}
+function newDay(){S.day++;const m=metr(S);const pay=Math.min(S.fondi,m.man);S.fondi-=pay;let t=`Giornata ${S.day}: manutenzione della città ${G(-pay)}.`;
+ if(S.day%4===0&&S.day*DAY>=ESTART){const e=EV[(S.day*7+doneN())%EV.length];t+=' '+e(metr(S));if(S.fondi<0)S.fondi=0;say(t)}
+ if(S.day%4===2&&S.day*DAY>=QSTART)setTimeout(askQuiz,400);
+ S.log.push(t);check()}
+let last=performance.now(),saveT=0;
+const mmss=x=>{x=Math.max(0,Math.ceil(x));return Math.floor(x/60)+':'+String(x%60).padStart(2,'0')};
+function updTimer(){const p=$('tim');if(!p)return;const b=p.firstChild,t=S.lim?(S.over?'Finita':mmss(S.lim-S.el)):'∞';if(b.textContent!==t)b.textContent=t;p.classList.toggle('neg',!!S.lim&&S.lim-S.el<=120)}
+function score(m){const r=[['Abitanti',m.ab,'× 2',m.ab*2],['Sfide completate',doneN(),'× 40',doneN()*40],['Felicità',m.fel+'%','× 3',m.fel*3],['Gruppi di sfide esplorati',SFK.filter(k=>(S.lv[k]||0)>0).length,'× 30',SFK.filter(k=>(S.lv[k]||0)>0).length*30],['Gemme nello scrigno',S.fondi,'÷ 10',Math.floor(S.fondi/10)]];return{r,tot:r.reduce((a,x)=>a+x[3],0)}}
+function endGame(){S.over=true;S.sel=null;const m=metr(S),sc=score(m);let best=0;try{best=+localStorage.getItem('ciusa-city-best')||0;if(sc.tot>best)localStorage.setItem('ciusa-city-best',sc.tot)}catch(e){}
+ const K4=['CAT','INF','ART','AFM'],tot=K4.reduce((a,k)=>a+(S.sp[k]||0),0),top=K4.slice().sort((a,b)=>(S.sp[b]||0)-(S.sp[a]||0))[0];
+ S.log.push(`Fine della partita: ${sc.tot} punti.`);render();
+ modal('var(--afm)','Tempo scaduto!',`<p>La tua città dopo ${Math.round(S.lim/60)} minuti:</p><table style="width:100%;border-collapse:collapse;font-size:15px">${sc.r.map(x=>`<tr style="border-bottom:1px solid var(--line)"><td style="padding:6px 0">${x[0]}</td><td style="text-align:right;white-space:nowrap">${x[1]} ${x[2]}</td><td style="text-align:right;font-weight:800;width:4em">${x[3]}</td></tr>`).join('')}<tr><td style="padding:8px 0;font-weight:800">Punteggio</td><td></td><td style="text-align:right;font:800 26px/1 'Baloo 2',sans-serif">${sc.tot}</td></tr></table>
+ <p>${sc.tot>best?'<b>Nuovo record su questo dispositivo!</b>':`Record su questo dispositivo: ${best} punti.`}</p>${tot>=100?`<p>Hai investito soprattutto in edifici legati a <b>${IND[top].n}</b>: in questo indirizzo impari a ${IND[top].imp}.</p>`:''}
+ <button class="btn go mreset" data-len="${S.lim}" style="margin:0 8px 12px 0">Gioca un\u2019altra partita</button>`,'La città resta visibile: puoi guardarla, ma non costruire più.','Guarda la città')}
+function tick(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(!document.hidden&&S&&M&&!S.over&&!$('modal').classList.contains('open')){if(S.lim){S.el+=dt;const left=S.lim-S.el;if(left<=0){endGame();requestAnimationFrame(tick);return}if(!S.w5&&left<=300){S.w5=1;say('Mancano 5 minuti alla fine della partita.')}if(!S.w1&&left<=60){S.w1=1;say('Ultimo minuto: raccogli le gemme e completa le sfide!')}updTimer()}
+ for(let i=0;i<N;i++){if(!document.getElementById('pf'+i))continue;if(PROG[S.g[i]]){const jb=S.jb[i];if(jb&&jb.t<jb.d&&M.staff.has(i))jb.t=Math.min(jb.d,jb.t+dt)}else S.pr[i]=Math.min(CAP,(S.pr[i]||0)+dt/DAY)}
+ S.dt+=dt;if(S.dt>=DAY){S.dt-=DAY;newDay()}updProd();saveT+=dt;if(saveT>3){saveT=0;save()}
+ if(!reduce)for(const p of PP){if(p.a===p.b){p.b=nextRoad(p.a,-1);continue}p.t+=p.sp*dt;if(p.t>=1){p.t-=1;const pr=p.a;p.a=p.b;p.b=nextRoad(p.a,pr)}place(p)}}requestAnimationFrame(tick)}
+
+/* ---------- disegno della città ---------- */
+let popI=-1,hov=-1;
+function worker(x,y,col,k){return`<g class="wk" transform="translate(${x.toFixed(1)},${y.toFixed(1)})"><ellipse rx="3.4" ry="1.4" fill="#0003"/><line x1="-1" y1="-5" x2="-1.3" y2="0" stroke="#2b2b3a" stroke-width="1.7" stroke-linecap="round"/><line x1="1" y1="-5" x2="1.3" y2="0" stroke="#2b2b3a" stroke-width="1.7" stroke-linecap="round"/><rect x="-2.6" y="-10.5" width="5.2" height="6" rx="2" fill="${col}"/><rect x="-1.8" y="-9" width="3.6" height="4.5" rx="1" fill="#fff" opacity=".85"/><circle cy="-13" r="2.4" fill="${SK[k%SK.length]}"/><path d="M-2.5-13.4a2.5 2.5 0 0 1 5 0Z" fill="${HR[k%HR.length]}"/></g>`}
+function drawMap(m){const q=(i,a,b)=>{const c=cen(i);return P(c[0],c[1],a,b)};
+ const v0=Math.max(0,lo()-1),v1=Math.min(W-1,lo()+S.sz),id=(x,y)=>y*W+x;
+ const Lc=q(id(v0,v1),-.5,.5),Bc=q(id(v1,v1),.5,.5),Rc=q(id(v1,v0),.5,-.5),Tc=q(id(v0,v0),-.5,-.5);
+ $('map').setAttribute('viewBox',`${(Lc[0]-8).toFixed(0)} ${(Tc[1]-80).toFixed(0)} ${(Rc[0]-Lc[0]+16).toFixed(0)} ${(Bc[1]-Tc[1]+104).toFixed(0)}`);
+ let gr=poly([Lc,Bc,[Bc[0],Bc[1]+16],[Lc[0],Lc[1]+16]],'#8b5a3c')+poly([Bc,Rc,[Rc[0],Rc[1]+16],[Bc[0],Bc[1]+16]],'#6f4630')+poly([Lc,Bc,[Bc[0],Bc[1]+4],[Lc[0],Lc[1]+4]],'#4f9a40')+poly([Bc,Rc,[Rc[0],Rc[1]+4],[Bc[0],Bc[1]+4]],'#3f8233');
+ let wood='';for(let i=0;i<N;i++){const[x,y]=xy(i);if(x<v0||x>v1||y<v0||y>v1)continue;const inn=inside(i);
+  gr+=`<polygon class="hit${inn?'':' lock'}" data-i="${i}" tabindex="${inn?0:-1}" role="button" aria-label="${inn?tileLabel(i,m):'Terreno non ancora del comune'}" points="${[q(i,-.5,-.5),q(i,.5,-.5),q(i,.5,.5),q(i,-.5,.5)].map(p=>p.join(',')).join(' ')}" fill="${inn?grassCol(i):((i*7919)%5<2?'#5e9e4c':'#589747')}" stroke="${inn?'#6fb45c':'#4f8a40'}" stroke-width=".6"/>`;
+  if(!inn&&(i*2654435761>>>0)%3!==0){const c=cen(i),k=(i*97)%5;wood+=tree(c[0]-8+k*3,c[1]+3-k,.75+k*.06)}}
+ if(S.sz<12){const a=lo(),l=q(id(a,a),-.5,-.5),r=q(id(a+S.sz-1,a),.5,-.5),bt=q(id(a+S.sz-1,a+S.sz-1),.5,.5),lf=q(id(a,a+S.sz-1),-.5,.5);gr+=poly([l,r,bt,lf],'none','stroke="#fff" stroke-width="2" stroke-dasharray="6 5" opacity=".8" pointer-events="none"')}
+ $('ground').innerHTML=gr+`<g pointer-events="none">${wood}</g>`;
+ const parts=Array.from({length:W+H-1},()=>'');
+ S.g.forEach((t,i)=>{if(!t)return;const[x,y]=xy(i),c=cen(i);let s=t==='strada'?roadArt(i,c[0],c[1]):art(t,c[0],c[1]);
+  if(isHouse(t)){const top=[c[0],c[1]-44];if(!m.inhI.includes(i))s+=`<g transform="translate(${top[0]},${top[1]})"><circle r="7" fill="#d93025" stroke="#fff" stroke-width="1.5"/><rect x="-1.2" y="-4.5" width="2.4" height="5.5" fill="#fff"/><circle cy="3" r="1.3" fill="#fff"/></g>`;
+   else if(m.cov.includes(i))s+=`<g transform="translate(${top[0]},${top[1]})"><circle r="6.5" fill="#fff"/><path d="M-4-.5a6 6 0 0 1 8 0M-2.2 1.5a3 3 0 0 1 4.4 0" fill="none" stroke="#1f6feb" stroke-width="1.6" stroke-linecap="round"/><circle cy="3.4" r="1.1" fill="#1f6feb"/></g>`}
+  if(JOBS[t]){const top=[c[0],c[1]-46];if(m.staff.has(i)){for(let k=0;k<JOBS[t];k++){const w=P(c[0],c[1],-.3+k*.22,.44);s+=worker(w[0],w[1],IND[B[t].i].c,k+i)}}
+   else s+=`<g transform="translate(${top[0]},${top[1]})"><circle r="8" fill="#f28c28" stroke="#fff" stroke-width="1.5"/><circle cy="-2.6" r="2" fill="#fff"/><path d="M-3.4 4a3.4 3.4 0 0 1 6.8 0Z" fill="#fff"/><text x="7" y="-5" font-size="9" font-weight="800" fill="#f28c28" stroke="#fff" stroke-width="2.5" paint-order="stroke" font-family="Nunito,sans-serif">?</text></g>`}
+  parts[x+y]+=popI===i&&!reduce?`<g><animateTransform attributeName="transform" type="translate" from="0 -18" to="0 0" dur=".3s" fill="freeze"/>${s}</g>`:s});
+ $('blds').innerHTML=parts.map((p,d)=>`<g id="d${d}">${p}</g>`).join('');
+ DG=parts.map((_,d)=>document.getElementById('d'+d));popI=-1;syncPeople(m)}
+function ghost(i){hov=i;const gh=$('ghost'),hl=$('hl');if(i<0||!S.sel){gh.innerHTML='';hl.innerHTML='';return}
+ const c=cen(i),t=S.g[i],q=(j,a,b)=>{const k=cen(j);return P(k[0],k[1],a,b)};let h='';
+ if(SERV.includes(S.sel))for(let j=0;j<N;j++)if(cheb(i,j)<=3)h+=poly([q(j,-.5,-.5),q(j,.5,-.5),q(j,.5,.5),q(j,-.5,.5)],'#0f9d8a33');
+ if(S.sel==='antenna')for(let j=0;j<N;j++)if(cheb(i,j)<=2)h+=poly([q(j,-.5,-.5),q(j,.5,-.5),q(j,.5,.5),q(j,-.5,.5)],'#1f6feb38');
+ const bad=S.sel==='demo'?!t:(!!t||S.fondi<B[S.sel].c);
+ h+=poly([q(i,-.5,-.5),q(i,.5,-.5),q(i,.5,.5),q(i,-.5,.5)],'none',`stroke="${bad?'#d93025':'#fff'}" stroke-width="2.5"`);hl.innerHTML=h;
+ gh.innerHTML=S.sel!=='demo'&&!t?(S.sel==='strada'?poly([q(i,-.5,-.5),q(i,.5,-.5),q(i,.5,.5),q(i,-.5,.5)],'#6d7480'):art(S.sel,c[0],c[1])):''}
+function render(){const m=metr(S);M=m;drawMap(m);drawProd(m);
+$('hud').innerHTML=`<div class="pill" id="tim"><b></b><span>${S.lim?'Tempo':'Partita libera'}</span></div>`+[['Scrigno: '+S.fondi,G(S.fondi)],['Abitanti',m.ab],['Lavoratori',`${m.used}/${m.lav}`],['Rendita al giorno',(m.inc>0?'+':'')+G(m.inc),m.inc<0]].map(([a,b,neg])=>`<div class="pill${neg?' neg':''}"><b>${b}</b><span>${a}</span></div>`).join('');updTimer();
+$('meters').innerHTML=[['Connessione',m.conn,'var(--inf)'],['Bellezza',m.bell,'var(--art)'],['Verde',m.verde,'#2fa84f'],['Servizi',m.serv,'#0f9d8a'],['Felicità',m.fel,'var(--afm)']].map(([a,v,c])=>`<div class="meter"><span>${a}<b>${v}%</b></span><div class="bar"><i style="width:${v}%;background:${c}"></i></div></div>`).join('');
+$('pal').innerHTML=`<div class="gtabs">${['CAT','INF','ART','AFM','SER'].map(k=>`<button class="gt ${k}${grp===k?' on':''}" data-grp="${k}" style="background:${IND[k].c}">${GRPN[k]}</button>`).join('')}</div><div class="cards">${Object.keys(B).filter(b=>B[b].i===grp).map(b=>`<button class="card${S.sel===b?' sel':''}${S.fondi<B[b].c?' poor':''}" data-b="${b}" aria-pressed="${S.sel===b}">${mini(b)}<b>${B[b].n}</b>${G(B[b].c)}</button>`).join('')}</div>`;$('sfn').textContent=S.f.sfOn?`${doneN()}/${SFTOT}`:'';
+const sb=B[S.sel];$('info').style.borderColor=sb?IND[sb.i].c:'#3a3a3a';
+$('info').innerHTML=sb?`<p><b>${sb.n}</b> · costa ${G(sb.c)} (valore ${sb.c})</p><p>${sb.d}</p>${JOBS[S.sel]?`<p>Servono <b>${JOBS[S.sel]} lavoratori</b>: senza, l’edificio resta fermo.</p>`:''}${sb.i==='SER'?'<p>Servizio pubblico: costa più manutenzione degli altri edifici.</p>':`<p>Competenze di <b>${IND[sb.i].n}</b>.</p>`}`:S.sel==='demo'?'<p><b>Demolisci</b></p><p>Tocca un edificio per rimuoverlo: recuperi metà del suo valore.</p>':'<p>Tocca una carta qui sopra per scegliere cosa costruire, poi tocca una casella di prato nella città.</p>';
+$('demo').classList.toggle('on',S.sel==='demo');$('map').classList.toggle('road',S.sel==='strada');
+{const m2=metr(S);if(!S.f.sfOn){$('miss').innerHTML=`<li class="sf"><b>Le sfide si sbloccano quando la città arriva a 10 abitanti.</b><div class="bar"><i style="width:${Math.min(100,m2.ab*10)}%;background:var(--afm)"></i></div><span class="lvl">Abitanti: ${m2.ab} / 10. Costruisci case accanto alle strade.</span></li>`}else $('miss').innerHTML=SFK.map(k=>{const L=S.lv[k]||0,x=SF[k][L],lab=k==='CAT'?'CAT':IND[k].n;if(!x)return`<li class="sf"><span class="chip" style="background:${IND[k].c}${k==='AFM'?';color:#2b2000':''}">${lab}</span><div><b>Tutte le sfide completate</b><div class="bar"><i style="width:100%;background:${IND[k].c}"></i></div></div></li>`;
+ const[c,g]=x.p(m2,S),pct=Math.max(0,Math.min(100,Math.round(c/g*100)));return`<li class="sf"><span class="chip" style="background:${IND[k].c}${k==='AFM'?';color:#2b2000':''}">${lab}</span><div><span class="lvl">Sfida ${L+1} di ${SF[k].length}</span><b>${x.t}</b><div class="bar"><i style="width:${pct}%;background:${IND[k].c}"></i></div><span class="lvl">${g===1?(c>=1?'fatto':'da fare'):`${Math.max(0,Math.min(c,g))} / ${g}`}</span></div></li>`}).join('')}
+$('log').innerHTML=S.log.slice(-5).reverse().map(l=>`<li>${l}</li>`).join('');
+$('undo').disabled=!S.u.length;if(hov>=0)ghost(hov);coach();save()}
+function say(t){const m=$('msg');m.innerHTML=t;m.classList.remove('off');clearTimeout(msgT);if(t)msgT=setTimeout(()=>m.classList.add('off'),6000)}
+function snap(i,prev,df,ind,dsp){S.u.push({i,prev,df,ind,dsp});if(S.u.length>20)S.u.shift()}
+const queue=[];
+function check(silent){const m=metr(S);if(!S.f.sfOn){if(m.ab<SFMIN){render();return}S.f.sfOn=true;if(!silent){S.log.push('Le sfide sono sbloccate!');queue.push(['UNLOCK'])}}SFK.forEach(k=>{let L=S.lv[k]||0;while(L<SF[k].length){const x=SF[k][L],[c,g]=x.p(m,S);if(c<g)break;L++;if(!silent){S.fondi+=SFWIN;S.log.push(`Sfida completata: ${x.t}. Premio: ${G(SFWIN)}.`);queue.push([k,L-1]);showCode(`// Controllo delle sfide, dopo ogni azione\nif (progresso >= obiettivo) {    // ${Math.round(c)} >= ${g}: vero\n  sfida.completata = true;\n  scrigno = scrigno + ${SFWIN};     // premio\n  livello = livello + 1;          // ora ${L+1}\n}`)}}S.lv[k]=L});render();showQ()}
+function showQ(){if(!queue.length||$('modal').classList.contains('open'))return;if(queue[0][0]==='UNLOCK'){queue.shift();return modal('var(--afm)','Sfide sbloccate!','<p>La tua città ha almeno 10 abitanti: ora puoi affrontare le <b>sfide</b>. Ce n\u2019è una per ogni indirizzo del Ciusa, più una per i servizi pubblici, e quando ne completi una arriva subito la successiva.</p><p>Le trovi nella scheda <b>Sfide</b>, accanto a «Costruisci».</p>')}const[k,L]=queue.shift(),x=SF[k][L],nx=SF[k][L+1];
+modal(IND[k].c,'Sfida completata!',`<p><b>${x.t}</b></p><p style="font-weight:700;color:#1a7f3c">Premio: ${G(SFWIN)} per la città.</p><p>${x.w}</p>${k==='SER'?'':`<p>Al Ciusa, nell’indirizzo <b>${IND[k].n}</b>, impari a ${IND[k].imp}.</p>`}<p>${nx?`<b>Nuova sfida:</b> ${nx.t}.`:'Hai completato tutte le sfide di questo gruppo!'}</p>`,`Sfide completate: ${doneN()} su ${SFTOT}`)}
+function modal(col,title,body,foot,btn='Continua'){$('mbox').style.borderTopColor=col;$('mbox').innerHTML=`<h2 id="mt">${title}</h2>${body}${foot?`<p style="color:var(--soft)">${foot}</p>`:''}<button class="btn go" id="mclose">${btn}</button>`;$('modal').classList.add('open');$('mclose').focus()}
+const closeM=()=>{$('modal').classList.remove('open');showQ()};
+
+/* ---------- guida passo passo ---------- */
+const TUT=[
+{t:'Benvenuto, sindaco! Ciusa City ha già le prime strade, una piazza, tre parchi e due case: il resto tocca a te. Hai un tempo limitato (lo vedi in alto) e alla fine riceverai un punteggio. Ti guido nelle prime mosse.',btn:'Iniziamo'},
+{t:'Costruiamo una casa. Nel riquadro «Costruisci» tocca la carta <b>Casa</b>.',hi:'[data-b="casa"]',ok:()=>S.sel==='casa'},
+{t:'Ora tocca una casella di prato <b>accanto a una strada</b>. Senza strada nessuno può abitarci: la casa resterebbe vuota, con un cartello rosso.',ok:m=>m.inh>S.tb.inh},
+{t:'Sono arrivati 4 nuovi abitanti: sono gli omini che camminano! Scegli la carta <b>Antenna</b> e mettila vicino alle case: quelle con il simbolo blu hanno internet.',hi:'[data-b="antenna"]',ok:m=>m.n.antenna>S.tb.ant},
+{t:'Le case <b>producono gemme</b> da sole: la barra verde sopra la casa si riempie e, quando è piena, compare una gemma. <b>Toccala per raccoglierla</b>. Ogni giornata la città paga anche la manutenzione.',ok:()=>(S.f.coll||0)>S.tb.coll},
+{t:'Ottimo! Ora la città è tua. Con <b>Raccogli tutto</b> incassi le gemme di tutti gli edifici. Per allungare le strade scegli la carta Strada e <b>trascina</b> sulle caselle. Costruisci un <b>mercato</b> e toccalo per programmare cosa vendere. Con almeno <b>10 abitanti</b> si sbloccano le <b>sfide</b>: ognuna ti racconta cosa si impara in un indirizzo del Ciusa.',btn:'Gioca da solo'}];
+function setTut(k){S.tut=k;const m=metr(S);S.tb={inh:m.inh,ant:m.n.antenna,coll:S.f.coll||0}}
+function coach(){document.querySelectorAll('.hi').forEach(e=>e.classList.remove('hi'));const c=$('coach');if(S.tut<0||S.tut>=TUT.length){c.hidden=true;return}
+ const st=TUT[S.tut];if(st.ok&&st.ok(metr(S))){setTut(S.tut+1);return coach()}
+ c.hidden=false;$('cn').textContent=`Guida ${S.tut+1}/${TUT.length}`;$('ct').innerHTML=st.t;
+ $('cb').innerHTML=(st.btn?`<button class="btn go" id="tnext">${st.btn}</button>`:'')+`<button class="btn" id="tskip">Salta la guida</button>`;
+ if(st.hi){const mb=st.hi.match(/data-b="(\w+)"/);if(mb){showTab('build');if(grp!==B[mb[1]].i){grp=B[mb[1]].i;return render()}}document.querySelector(st.hi)?.classList.add('hi')}}
+function showTab(t){document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));['build','sfide','log'].forEach(k=>$('p-'+k).hidden=k!==t)}
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(b)showTab(b.dataset.tab)});
+$('cb').addEventListener('click',e=>{if(e.target.id==='tnext'){setTut(S.tut+1);render()}if(e.target.id==='tskip'){S.tut=-1;render()}});
+
+/* ---------- azioni ---------- */
+const CN=k=>B[k].n.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z]+/g,'_').replace(/_$/,'');
+const hl=line=>line.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/(\/\/.*$)|("[^"]*")|\b(function|if|else|return|let|const|for|of|true|false|null)\b|\b([A-Z][A-Z_]{2,})\b|\b(\d+(?:\.\d+)?)\b|\b([a-zA-Z_]\w*)(?=\()/g,(m,c,st,k,cs,n,f)=>c?`<span class="cm">${c}</span>`:st?`<span class="s">${st}</span>`:k?`<span class="k">${k}</span>`:cs?`<span class="cs">${cs}</span>`:n?`<span class="nm">${n}</span>`:`<span class="fn">${f}</span>`);
+let codeT=0,codeOn=true;try{codeOn=localStorage.getItem('ciusa-code')!=='off'}catch(e){}
+function showCode(src){const el=$('code');clearInterval(codeT);const lines=(src.trim()+'\n// eseguito').split('\n');const fin=()=>{el.innerHTML='<code>'+lines.map((l,j)=>j===lines.length-1?`<span class="ok">${l}</span>`:hl(l)).join('\n')+'</code>';};
+ if(reduce||!codeOn)return fin();let L=0,C=0;codeT=setInterval(()=>{C+=3;while(L<lines.length&&C>lines[L].length){C-=lines[L].length+1;L++}if(L>=lines.length){clearInterval(codeT);return fin()}
+  el.innerHTML='<code>'+lines.slice(0,L).map(hl).join('\n')+(L?'\n':'')+lines[L].slice(0,Math.max(0,C)).replace(/&/g,'&amp;').replace(/</g,'&lt;')+'<span class="cur"></span></code>';el.scrollTop=el.scrollHeight},16)}
+$('ctog').addEventListener('click',()=>{codeOn=!codeOn;$('code').hidden=!codeOn;$('ctog').textContent=codeOn?'Nascondi':'Mostra';try{localStorage.setItem('ciusa-code',codeOn?'on':'off')}catch(e){}});
+if(!codeOn){$('code').hidden=true;$('ctog').textContent='Mostra'}
+const pos=i=>{const[x,y]=xy(i);return`${x+1}, ${y+1}`};
+function act(i){const t=S.g[i];
+ if(S.over)return say('La partita è finita: premi «Nuova partita» in fondo alla pagina per giocarne un\u2019altra.');
+ if(!inside(i))return say(S.sz<12?'Questo terreno non è ancora del comune: premi «Espandi la città» per acquistarlo.':'Qui finisce il territorio del comune.');
+ if(S.sel!=='demo'&&t&&PROG[t]){const jb=S.jb[i];if(jb&&jb.t>=jb.d){collect(i);check()}else openProg(i);return}
+ if(S.sel!=='demo'&&S.g[i]&&(S.pr[i]||0)>=1){collect(i);render();return}
+ if(!S.sel)return say('Prima scegli cosa costruire: tocca una carta nel riquadro «Cosa costruisci?».');
+ if(S.sel==='demo'){if(!t)return say('Qui non c’è niente da demolire.');const r=Math.floor(B[t].c/2);snap(i,t,r);S.g[i]='';S.pr[i]=0;S.jb[i]=null;S.fondi+=r;say(`Hai demolito: ${B[t].n}. Recuperi ${G(r)}.`);showCode(`// Hai demolito l’edificio nella casella (${pos(i)})
+function demolisci(casella) {
+  let rimborso = Math.floor(casella.edificio.costo / 2);  // ${B[t].c} / 2 = ${r}
+  scrigno = scrigno + rimborso;                          // ${S.fondi-r} + ${r} = ${S.fondi}
+  casella.edificio = null;
+}
+demolisci(casella(${pos(i)}));`);render();return}
+ const sb=B[S.sel];if(t){showCode(`function costruisci(edificio, casella) {
+  if (casella.occupata) return "Casella occupata";   // vero: c’è già ${CN(t)}
+  ...
+}
+costruisci(${CN(S.sel)}, casella(${pos(i)}));`);return say(`Casella occupata da: ${B[t].n}. Scegli una casella di prato libera, oppure usa Demolisci.`)}
+ if(S.fondi<sb.c){showCode(`function costruisci(edificio, casella) {
+  if (casella.occupata) return "Casella occupata";   // falso
+  if (scrigno < edificio.costo) return "Servono più gemme";
+  // ${S.fondi} < ${sb.c} è vero: la costruzione si ferma qui
+}
+costruisci(${CN(S.sel)}, casella(${pos(i)}));`)}if(S.fondi<sb.c)return say(`Servono gemme per un valore di ${sb.c}, nello scrigno ne hai ${S.fondi}. Raccogli le gemme che compaiono sopra gli edifici.`);
+ snap(i,'',-sb.c,sb.i,sb.c);S.g[i]=S.sel;S.pr[i]=0;S.fondi-=sb.c;S.sp[sb.i]=(S.sp[sb.i]||0)+sb.c;popI=i;
+ const m=metr(S);{const b0=S.fondi+sb.c,k=S.sel;let x='';
+ if(isHouse(k))x=`\n  if (vicinoAStrada(casella)) {        // ${m.inhI.includes(i)?'vero':'falso'}\n    abitanti = abitanti + 4;           // ${m.ab-(m.inhI.includes(i)?4:0)} + 4 = ${m.ab}\n  } else {\n    mostraCartello("manca la strada");\n  }`;
+ else if(k==='antenna')x=`\n  for (const casa of citta.case) {\n    if (distanza(casa, casella) <= 2) casa.internet = true;\n  }\n  // case connesse: ${m.cov.length} su ${m.inh}`;
+ else if(JOBS[k])x=`\n  if (lavoratoriLiberi >= ${JOBS[k]}) {      // ${m.staff.has(i)?'vero':'falso'}\n    assumi(${JOBS[k]});\n  } else {\n    mostraCartello("cerco personale");\n  }`;
+ else if(k==='strada')x=`\n  disegnaStrada(casella);   // si collega alle strade vicine`;
+ showCode(`// Hai toccato la casella (${pos(i)})\nfunction costruisci(edificio, casella) {\n  if (casella.occupata) return "Casella occupata";   // falso\n  if (scrigno < edificio.costo) return "Servono più gemme";  // ${b0} < ${sb.c}: falso\n  scrigno = scrigno - edificio.costo;   // ${b0} - ${sb.c} = ${S.fondi}\n  casella.edificio = edificio;${x}\n}\ncostruisci(${CN(k)}, casella(${pos(i)}));`)}
+ say(isHouse(S.sel)&&!m.inhI.includes(i)?'Casa costruita, ma resta vuota finché non tocca una strada.':JOBS[S.sel]&&!m.staff.has(i)?`Hai costruito: ${sb.n}. Però non ci sono abbastanza lavoratori: costruisci altre case.`:PROG[S.sel]?`Hai costruito: ${sb.n}. Tocca l’edificio per programmare la produzione.`:`Hai costruito: ${sb.n}.`);check()}
+let drag=false,lastD=-1;
+$('ground').addEventListener('click',e=>{if(S.sel==='strada')return;const p=e.target.closest('.hit');if(p)act(+p.dataset.i)});
+$('ground').addEventListener('pointerdown',e=>{if(S.sel!=='strada'||S.over)return;const p=e.target.closest('.hit');if(!p)return;drag=true;lastD=+p.dataset.i;act(lastD)});
+addEventListener('pointermove',e=>{if(!drag)return;const el=document.elementFromPoint(e.clientX,e.clientY),p=el&&el.closest&&el.closest('#ground .hit');if(!p)return;const i=+p.dataset.i;if(i!==lastD){lastD=i;if(!S.g[i]&&inside(i))act(i)}});
+addEventListener('pointerup',()=>{drag=false;lastD=-1});addEventListener('pointercancel',()=>{drag=false;lastD=-1});
+$('ground').addEventListener('keydown',e=>{const p=e.target.closest('.hit');if(p&&(e.key==='Enter'||e.key===' ')){e.preventDefault();act(+p.dataset.i)}});
+$('ground').addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;const p=e.target.closest('.hit');const i=p?+p.dataset.i:-1;if(i!==hov)ghost(i)});
+$('map').addEventListener('pointerleave',()=>ghost(-1));
+$('prod').addEventListener('click',e=>{const b=e.target.closest('.bub');if(!b)return;if(b.dataset.o!==undefined)return openProg(+b.dataset.o);collect(+b.dataset.i);check()});
+$('coll').addEventListener('click',()=>{if(S.over)return;let tot=0,nb0=0;const f0=S.fondi;for(let i=0;i<N;i++){const v=collect(i,true);tot+=v;if(v)nb0++}showCode(`let totale = 0;\nfor (const edificio of citta.edifici) {\n  if (edificio.pronto) {\n    totale = totale + raccogli(edificio);\n  }\n}\n// edifici pronti: ${nb0}, gemme raccolte: ${tot}\nscrigno = scrigno + totale;   // ${f0} + ${tot} = ${S.fondi}`);say(tot?`Hai raccolto ${G(tot)} da tutta la città.`:'Non c’è ancora niente da raccogliere: aspetta che le barre verdi si riempiano.');render()});
+$('pal').addEventListener('click',e=>{const gb=e.target.closest('[data-grp]');if(gb){grp=gb.dataset.grp;render();return}const c=e.target.closest('.card');if(!c)return;S.sel=c.dataset.b;say('');render()});
+$('demo').addEventListener('click',()=>{S.sel=S.sel==='demo'?null:'demo';render()});
+$('undo').addEventListener('click',()=>{const u=S.u.pop();if(!u||typeof u!=='object')return;S.g[u.i]=u.prev;S.pr[u.i]=0;S.jb[u.i]=null;S.fondi=Math.max(0,S.fondi-u.df);if(u.ind)S.sp[u.ind]-=u.dsp;say('Ultima mossa annullata.');render()});
+$('expand').addEventListener('click',()=>{const nx=SIZES[SIZES.indexOf(S.sz)+1];if(!nx)return modal('#0f9d8a','La città è al massimo','<p>Ciusa City ha raggiunto la sua estensione massima: 12 × 12 caselle. Ora puoi solo migliorare quello che hai costruito.</p>');
+ const c=ECOST[nx],ok=S.fondi>=c;modal('#0f9d8a','Espandere la città?',`<p>Il comune può acquistare i terreni intorno e passare da ${S.sz} × ${S.sz} a <b>${nx} × ${nx} caselle</b>: ${nx*nx-S.sz*S.sz} caselle nuove da costruire.</p><p>Costo: ${G(c)} (valore ${c}). Nello scrigno hai gemme per un valore di ${S.fondi}.</p>${ok?`<button class="btn go" id="mexp" style="margin:0 8px 12px 0">Acquista i terreni</button>`:'<p style="color:#d93025;font-weight:700">Non hai ancora abbastanza gemme: fai lavorare le attività e raccogli le tasse.</p>'}`,'Pianificare dove far crescere una città è il lavoro dell\u2019urbanistica, che si studia al CAT.','Non ora')});
+$('reset').addEventListener('click',()=>modal('var(--cat)','Nuova partita','<p>La città attuale verrà cancellata e ripartirai dall\u2019incrocio iniziale, con la guida. Quanto dura la partita?</p><div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0"><button class="btn mreset" data-len="900">15 minuti</button><button class="btn go mreset" data-len="1800">30 minuti</button><button class="btn mreset" data-len="2700">45 minuti</button><button class="btn mreset" data-len="0">Senza limite</button></div>','','Annulla'));
+$('help').addEventListener('click',()=>modal('var(--inf)','Come si gioca',`<ul>
+<li><b>Sei il sindaco.</b> Tocca una carta nel riquadro «Cosa costruisci?», poi tocca una casella di prato nella città.</li>
+<li><b>Le case hanno bisogno di una strada</b> accanto. Ogni casa abitata porta 4 abitanti: sono gli omini che vedi camminare. Una casa senza strada ha un cartello rosso.</li>
+<li><b>Le antenne</b> portano internet alle case entro 2 caselle: le case connesse hanno il simbolo blu.</li>
+<li><b>Le case abitate pagano le tasse</b> da sole: quando la barra verde sopra la casa è piena compare una gemma. Toccala per raccoglierla, oppure usa «Raccogli tutto». Ogni casa accumula al massimo 3 gemme, poi si ferma finché non raccogli.</li>
+<li><b>Le attività si programmano.</b> Tocca uno studio tecnico, una sala server, un atelier, un mercato o un info turismo e scegli cosa produrre. Ogni produzione ha una durata, un costo che paghi subito e un ricavo che incassi alla fine: la differenza è il profitto. Il triangolo colorato sopra un’attività vuol dire che è ferma e aspetta un programma.</li>
+<li><b>Ogni giornata</b> (20 secondi) la città paga la manutenzione degli edifici e, dopo i primi 7 minuti, ogni tanto capita un evento a sorpresa. La banca aumenta del 15% tutto ciò che raccogli.</li>
+<li><b>Partita a tempo.</b> Una partita dura 30 minuti (puoi scegliere 15, 45 o nessun limite con «Nuova partita»). Il tempo si ferma mentre leggi una finestra come questa. Alla fine il punteggio somma abitanti × 2, sfide completate × 40, felicità × 3, 30 punti per ogni gruppo di sfide in cui hai completato almeno una sfida e il valore delle gemme nello scrigno diviso 10.</li>
+<li><b>Espandi la città.</b> Il bosco intorno non è ancora del comune. Con «Espandi la città» compri i terreni e passi da 8 × 8 a 10 × 10 caselle (valore 300), poi a 12 × 12 (valore 600).</li>
+<li><b>Servizi pubblici.</b> Asilo, scuola, ospedale e casa di riposo servono le case entro 3 caselle: ogni servizio diverso vicino fa pagare a una casa 1 gemma in più di tasse. Hanno bisogno di lavoratori (l\u2019ospedale 3, gli altri 2) e costano più manutenzione.</li>
+<li><b>Lavoro.</b> Ogni casa abitata dà 2 lavoratori. Studio tecnico, mercato, atelier, sala server, banca e centro di cybersicurezza ne vogliono 2, l’info turismo 1: senza lavoratori restano fermi e mostrano un cartello arancione. Quando lavorano, vedi i lavoratori davanti all’edificio.</li>
+<li><b>Eventi.</b> Dopo i primi 5 minuti di gioco il sindaco deve ogni tanto prendere una decisione: rispondi bene alla domanda e la città guadagna gemme. Dopo 7 minuti cominciano anche gli imprevisti, come l’arrivo dei turisti o un attacco informatico.</li>
+<li><b>Le gemme</b> hanno valori diversi: diamante 100, rubino 25, smeraldo 10, ametista 5, citrino 1.</li>
+<li><b>Le barre</b> mostrano connessione, bellezza, verde e felicità della città.</li>
+<li><b>Le sfide</b> si sbloccano quando la città arriva a 10 abitanti e sono a livelli: ogni indirizzo del Ciusa, più i servizi pubblici, ha la sua catena. Ogni sfida completata vale un premio di 50 gemme. Quando ne completi una scopri cosa si impara in quell’indirizzo e compare subito la sfida successiva, più impegnativa.</li>
+<li>Quando vuoi, premi <b>«Scopri il tuo indirizzo»</b>: vedrai su quali indirizzi hai investito di più.</li></ul>
+<button class="btn" id="mtut" style="margin-bottom:12px">Rivedi la guida passo passo</button>`,'','Ho capito'));
+$('mbox').addEventListener('click',e=>{if(e.target.id==='mexp'){const nx=SIZES[SIZES.indexOf(S.sz)+1],c=ECOST[nx];if(S.fondi>=c){S.fondi-=c;S.sz=nx;S.sp.CAT=(S.sp.CAT||0)+c;S.log.push(`Il comune acquista nuovi terreni: la città ora misura ${nx} × ${nx} caselle.`);showCode(`function espandi(citta) {\n  scrigno = scrigno - ${c};          // ${S.fondi+c} - ${c} = ${S.fondi}\n  citta.lato = ${nx};\n  // caselle nuove: ${nx} × ${nx} - ${nx===10?8:10} × ${nx===10?8:10} = ${nx*nx-(nx===10?64:100)}\n}\nespandi(CIUSA_CITY);`);$('modal').classList.remove('open');say(`La città si è allargata a ${nx} × ${nx} caselle!`);render();applyZoom(Z,false)}return}const sb2=e.target.closest('[data-start]');if(sb2){const[a,k]=sb2.dataset.start.split(':');startProg(+a,+k);return}const pk=e.target.closest('[data-pick]');if(pk){$('modal').classList.remove('open');collect(+pk.dataset.pick);check();return}const qb=e.target.closest('[data-qz]');if(qb){answer(+qb.dataset.qz,+qb.dataset.op);return}{const rb=e.target.closest('.mreset');if(rb){S=fresh(+rb.dataset.len);setTut(0);queue.length=0;$('modal').classList.remove('open');say(S.lim?`Nuova partita: hai ${S.lim/60} minuti per costruire la tua città.`:'Nuova partita senza limite di tempo.');render();return}}
+ if(e.target.id==='mtut'){setTut(0);$('modal').classList.remove('open');render()}
+ if(e.target.id==='mclose')closeM()});
+$('modal').addEventListener('click',e=>{if(e.target.id==='modal')closeM()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('modal').classList.contains('open'))closeM()});
+const EV=[
+(m)=>{if(m.osp)return'Arriva l\u2019influenza: l\u2019ospedale cura tutti in fretta e la città non si ferma.';const p=Math.min(S.fondi,20);S.fondi-=p;return'Arriva l\u2019influenza: senza ospedale molti restano a casa dal lavoro, la città perde '+G(p)+'.'},
+(m)=>{if(m.rip&&(m.n.scuola||m.n.asilo)){S.fondi+=30;return'Festa dei nonni: gli anziani della casa di riposo incontrano i bambini delle scuole. La città è più unita, +'+G(30)+'.'}return'Festa dei nonni: servirebbero una casa di riposo e una scuola o un asilo per organizzarla.'},
+(m)=>{if(m.fel>=50){const g=Math.round(m.fel/2);S.fondi+=g;return`Festa di quartiere: gli abitanti sono contenti e spendono nei negozi, +${G(g)}.`}return'Festa di quartiere: poca gente in piazza, la città è ancora poco accogliente.'},
+(m)=>{if(m.n.atelier&&m.n.piazza){S.fondi+=40;return'Sfilata di moda in piazza con gli abiti dell’atelier: un successo, +'+G(40)+'.'}return'Uno stilista vorrebbe organizzare una sfilata, ma servono un atelier e una piazza.'},
+(m)=>{const g=Math.round(m.bell/3)+5;S.fondi+=g;return`In visita una classe di una scuola media: biglietti e merende portano ${G(g)}.`},
+(m)=>{if(m.need.length)return'Una nuova azienda vorrebbe aprire, ma in città mancano lavoratori: costruisci altre case.';S.fondi+=15;return'Tutti hanno un lavoro: la città è premiata dalla Regione, +'+G(15)+'.'},
+(m)=>{if(m.cyb){S.f.cyberOk=true;return'Attacco informatico ai computer del comune: il centro di cybersicurezza lo blocca. Nessun danno!'}S.fondi-=40;return'Attacco informatico ai computer del comune: senza difese perdi '+G(40)+' per ripristinare i dati.'},
+(m)=>{const g=Math.round(m.bell/2);S.fondi+=g;return`Arrivano i turisti: la bellezza della città porta ${G(g)} in più.`},
+(m)=>{if(m.n.parco+m.n.casaA>=3)return'Ondata di caldo: parchi e case in classe A tengono la città fresca. Nessuna spesa extra.';S.fondi-=25;return'Ondata di caldo: senza verde ed edifici efficienti spendi '+G(25)+' in più di energia.'},
+(m)=>{const g=10*(m.n.atelier+m.n.oreficeria+m.n.arredo+m.n.negozio);S.fondi+=g;return g?`Fiera dell’artigianato: botteghe artigiane e mercati incassano ${G(g)} in più.`:'Fiera dell’artigianato: peccato, in città non ci sono atelier né mercati.'},
+(m)=>{if(m.conn>=80){S.fondi+=20;return'Lezioni e lavoro da casa per una settimana: con la rete ovunque la città non si ferma, +'+G(20)+'.'}return'Lezioni e lavoro da casa per una settimana: molte case non sono connesse e la città rallenta.'}];
+const QZ=[
+{i:'INF',q:'Il giorno in cui tutti pagano le tasse online, il sito del comune diventa lentissimo. Qual è la soluzione più efficace?',o:['Chiedere ai cittadini di pagare in giorni diversi','Distribuire le richieste su più server che lavorano insieme','Cancellare dal sito le pagine più vecchie'],r:1,x:'Si chiama bilanciamento del carico: le richieste vengono smistate tra più server, così nessuno si sovraccarica e il servizio resta veloce anche nei momenti di punta.'},
+{i:'INF',q:'Un guasto potrebbe cancellare l’anagrafe di tutti i cittadini. Quale strategia di backup protegge meglio i dati?',o:['Una copia sullo stesso computer, in un’altra cartella','Copie regolari su supporti diversi, di cui una fuori dal municipio','Stampare tutto su carta una volta all’anno'],r:1,x:'Se la copia sta sullo stesso computer, un guasto o un incendio distruggono originale e copia insieme. Copie frequenti, su supporti diversi e in un luogo diverso permettono di recuperare i dati in ogni caso.',bad:15},
+{i:'INF',q:'Arriva un’email da «pagamenti@comune-nuoro-servizi.xyz»: «Paga entro 2 ore o il tuo conto verrà bloccato». Quale indizio rivela che è una truffa?',o:['Il mittente non è un indirizzo ufficiale e il messaggio mette fretta','Il messaggio è scritto in italiano','L’email è arrivata di mattina'],r:0,x:'È phishing: un indirizzo che imita quello vero e la fretta servono a farti agire senza pensare. Davanti a richieste urgenti di pagamento si controlla sempre il mittente e si contatta l’ente dai canali ufficiali.',bad:20},
+{i:'INF',q:'Il programma dell’anagrafe deve trovare un nome in un elenco di 1000 cittadini, già in ordine alfabetico. Qual è il metodo più veloce?',o:['Leggere i nomi uno per uno dall’inizio','Guardare il nome a metà elenco e scartare ogni volta la metà sbagliata','Partire dalla fine e tornare indietro'],r:1,x:'È la ricerca binaria: a ogni controllo l’elenco si dimezza, così bastano al massimo 10 controlli invece di 1000. Scegliere il metodo giusto, cioè l’algoritmo, rende un programma molto più veloce.'},
+{i:'CAT',q:'Su una planimetria in scala 1:100 una stanza misura 4 cm per 3 cm. Quanto è grande nella realtà?',o:['40 cm per 30 cm','4 m per 3 m','40 m per 30 m'],r:1,x:'In scala 1:100 ogni centimetro del disegno corrisponde a 100 cm, cioè a 1 metro reale: 4 cm diventano 4 m e 3 cm diventano 3 m. Leggere le scale è la base del disegno tecnico.'},
+{i:'CAT',q:'Il comune vuole costruire vicino a un torrente, su un terreno in pendenza. Cosa va studiato prima di progettare?',o:['Il prezzo dei terreni vicini','Il tipo di suolo, la pendenza e il rischio che il torrente esondi','La vista che si avrà dalle finestre'],r:1,x:'Prima di costruire si studia il territorio: un suolo instabile o una zona che si allaga possono rendere un edificio pericoloso. Rilievo e analisi del rischio vengono prima del progetto.',bad:15},
+{i:'CAT',q:'Vuoi installare pannelli solari sul tetto di una scuola in Sardegna. Verso dove conviene orientarli?',o:['Verso nord','Verso sud','Non fa differenza'],r:1,x:'Nel nostro emisfero il sole, durante il giorno, si trova soprattutto a sud: i pannelli rivolti a sud ricevono più luce e producono più energia.'},
+{i:'CAT',q:'La nuova biblioteca ha l’ingresso con cinque gradini. Cosa serve perché possano entrare tutti, anche chi usa la sedia a rotelle?',o:['Un cartello che indichi l’ingresso','Gradini più bassi ma in numero maggiore','Una rampa poco ripida o un ascensore'],r:2,x:'Eliminare le barriere architettoniche è un obbligo di legge e una regola di buona progettazione: un edificio pubblico deve essere accessibile a tutti.'},
+{i:'ART',q:'Devi disegnare un viale alberato che si allontana verso l’orizzonte. Come vanno tracciati i due bordi della strada?',o:['Paralleli fino in fondo al foglio','Convergenti verso un punto di fuga sulla linea dell’orizzonte','Divergenti, cioè sempre più distanti'],r:1,x:'Nella prospettiva centrale le linee parallele che si allontanano sembrano unirsi in un punto di fuga sulla linea dell’orizzonte: è così che un disegno dà l’idea della profondità.'},
+{i:'ART',q:'Il nuovo logo del comune deve funzionare anche in piccolo, sul timbro e sull’icona dell’app. Quale scelta aiuta di più?',o:['Tanti dettagli sottili e sfumature','Una fotografia del municipio','Forme semplici e pochi colori'],r:2,x:'Un buon logo resta riconoscibile a ogni dimensione: i dettagli sottili e le sfumature, rimpiccioliti, diventano una macchia. Per questo i designer lavorano per semplificare.'},
+{i:'ART',q:'Un cartello rosso deve risaltare il più possibile sul muro della piazza. Quale colore di sfondo crea il contrasto più forte?',o:['Arancione','Verde','Rosa'],r:1,x:'Nella teoria tradizionale del colore, il verde è il complementare del rosso: accostati, i due colori si fanno risaltare a vicenda. Arancione e rosa sono vicini al rosso e lo rendono meno visibile.'},
+{i:'ART',q:'L’atelier deve realizzare un abito su misura. Da dove si parte?',o:['Si prendono le misure e si prepara il cartamodello','Si taglia subito il tessuto a occhio','Si adatta un abito già pronto'],r:0,x:'Il cartamodello è la «pianta» dell’abito: si disegna sulle misure della persona e guida il taglio del tessuto. Progettare prima di realizzare vale per la moda come per il gioiello e l’arredo.'},
+{i:'AFM',q:'Preparare un cesto regalo costa 30 gemme e lo vendi a 72. Se ne vendi 3, quanto è il profitto totale?',o:['126','216','42'],r:0,x:'Il profitto di un cesto è 72 − 30 = 42. Per tre cesti: 42 × 3 = 126. Il ricavo totale sarebbe 216, ma bisogna togliere i costi.'},
+{i:'AFM',q:'La banca aggiunge il 15% ai tuoi ricavi. Su un ricavo di 60 gemme, quanto aggiunge?',o:['15','9','6'],r:1,x:'Il 15% di 60 si calcola così: 60 × 15 ÷ 100 = 9. Percentuali e interessi sono strumenti quotidiani di chi lavora con i conti.'},
+{i:'AFM',q:'Il mercato assume un nuovo lavoratore. Quale documento stabilisce orario, stipendio e mansioni?',o:['Il contratto di lavoro','La carta d’identità','Il codice fiscale'],r:0,x:'Il contratto di lavoro fissa diritti e doveri di lavoratore e datore di lavoro. Il diritto del lavoro è una delle materie del percorso AFM.'},
+{i:'AFM',q:'Vuoi far conoscere l’info turismo ai visitatori stranieri. Quale iniziativa raggiunge più persone?',o:['Un manifesto in italiano appeso in municipio','Un sito e profili social in più lingue, con foto della città','Un volantino distribuito solo ai residenti'],r:1,x:'Il marketing parte da una domanda: chi voglio raggiungere? I turisti stranieri cercano informazioni online e nella loro lingua, quindi bisogna andare dove si trovano loro.'}];
+const QWIN=25,QSTART=300,ESTART=420;
+function askQuiz(){if($('modal').classList.contains('open'))return;S.qd=S.qd||[];let free=QZ.map((_,k)=>k).filter(k=>!S.qd.includes(k));if(!free.length){S.qd=[];free=QZ.map((_,k)=>k)}
+ const k=free[Math.floor(Math.random()*free.length)],z=QZ[k];S.qd.push(k);
+ modal(IND[z.i].c,'Il sindaco deve decidere',`<p style="font-weight:700;color:var(--soft)">${IND[z.i].n}</p><p><b>${z.q}</b></p><div style="display:grid;gap:8px;margin:12px 0">${z.o.map((o,j)=>`<button class="btn" data-qz="${k}" data-op="${j}" style="text-align:left">${o}</button>`).join('')}</div>`,`Risposta giusta: ${G(QWIN)} per la città.`,'Ci penso dopo')}
+function answer(k,j){const z=QZ[k],ok=j===z.r;let res;
+ if(ok){S.fondi+=QWIN;S.f.quiz=(S.f.quiz||0)+1;S.f.qok=S.f.qok||{};S.f.qok[z.i]=(S.f.qok[z.i]||0)+1;res=`Giusto! La città guadagna ${G(QWIN)}.`}else if(z.bad){const p=Math.min(S.fondi,z.bad);S.fondi-=p;res=`Sbagliato: la città perde ${G(p)}.`}else res='Non è la risposta giusta.';
+ S.log.push(`Decisione del sindaco: ${ok?'risposta giusta':'risposta sbagliata'} (${IND[z.i].n}).`);showCode(`let scelta = ${j+1};           // la tua risposta\nlet corretta = ${z.r+1};\nif (scelta == corretta) {     // ${ok?'vero':'falso'}\n  scrigno = scrigno + ${QWIN};\n} else {\n  ${z.bad?`scrigno = scrigno - ${z.bad};`:'// nessuna penalità'}\n}\nmostraSpiegazione();`);
+ modal(ok?'#2fa84f':'#d93025',ok?'Ottima scelta!':'Peccato!',`<p><b>${res}</b></p><p>${z.x}</p><p>Questo si studia nell’indirizzo <b>${IND[z.i].n}</b>.</p>`);render()}
+$('prof').addEventListener('click',()=>{const K4=['CAT','INF','ART','AFM'];const tot=K4.reduce((a,k)=>a+(S.sp[k]||0),0);
+if(tot<100)return modal('var(--inf)','Costruisci ancora un po’','<p>Prima di darti un consiglio guardiamo come costruisci: spendi gemme per un valore di almeno 100 in nuovi edifici e torna qui.</p>');
+const k=K4.slice().sort((a,b)=>(S.sp[b]||0)-(S.sp[a]||0))[0];
+const rows=K4.map(x=>{const v=Math.round(S.sp[x]/tot*100);return`<div><span>${IND[x].n}<b>${v}%</b></span><div class="bar"><i style="width:${v}%;background:${IND[x].c}"></i></div></div>`}).join('');
+modal(IND[k].c,'Il tuo stile da costruttore',`<p>Hai investito soprattutto in edifici legati a <b>${IND[k].n}</b>.</p><div class="rows">${rows}</div><p>In questo indirizzo impari a ${IND[k].imp}. Vieni a conoscerlo da vicino all’IIS Francesco Ciusa!</p>`,'È un gioco, non un test: parlane con i tuoi insegnanti e con la tua famiglia.')});
+$('leg').innerHTML=GEMS.map(([k,n,v])=>`<span><svg class="st" viewBox="0 0 24 20" aria-hidden="true"><use href="#g-${k}"/></svg> ${n} = ${v}</span>`).join('');
+let Z=matchMedia('(max-width:600px)').matches?2.2:1;
+function applyZoom(nz,keep){const c=$('cscroll');const cx=(c.scrollLeft+c.clientWidth/2)/Math.max(1,c.scrollWidth),cy=(c.scrollTop+c.clientHeight/2)/Math.max(1,c.scrollHeight);Z=Math.max(1,Math.min(3,nz));$('map').style.setProperty('--z',Z);
+ requestAnimationFrame(()=>{const fx=keep?cx:.5,fy=keep?cy:.55;c.scrollLeft=fx*c.scrollWidth-c.clientWidth/2;c.scrollTop=fy*c.scrollHeight-c.clientHeight/2});$('zout').disabled=Z<=1;$('zin').disabled=Z>=3}
+$('zin').addEventListener('click',()=>applyZoom(Z+.6,true));$('zout').addEventListener('click',()=>applyZoom(Z-.6,true));
+try{if(document.referrer&&new URL(document.referrer).origin===location.origin&&!/ciusa-city/.test(document.referrer))$('back').hidden=false}catch(e){}
+function save(){try{localStorage.setItem('ciusa-city-v2',JSON.stringify(S))}catch(e){}}
+function migrate(d){if(!d||!Array.isArray(d.g))return null;if(d.g.length===N){d.sz=d.sz||8;return d}if(d.g.length!==64)return null;
+ const map=i=>(Math.floor(i/8)+2)*W+(i%8)+2,g=Array(N).fill(''),pr=Array(N).fill(0),jb={};d.g.forEach((t,i)=>g[map(i)]=t);(d.pr||[]).forEach((v,i)=>pr[map(i)]=v);Object.keys(d.jb||{}).forEach(k=>{if(d.jb[k])jb[map(+k)]=d.jb[k]});
+ return Object.assign(d,{g,pr,jb,sz:8,u:[]})}
+function load(){try{return migrate(JSON.parse(localStorage.getItem('ciusa-city-v2')))}catch(e){return null}}
+const start=d=>{S=migrate(d)||load()||fresh();if(S.lim===undefined){S.lim=1800;S.el=0;S.over=false}let mig=false;if(!S.lv){S.lv={CAT:0,INF:0,ART:0,AFM:0,SER:0};mig=true}if(!Array.isArray(S.pr))S.pr=Array(N).fill(0);S.jb=S.jb||{};S.day=S.day||S.anno||1;S.dt=S.dt||0;S.f=S.f||{};S.u=(S.u||[]).filter(u=>typeof u==='object');if(S.tut>=0&&S.tut<TUT.length&&(!S.tb||S.tb.coll===undefined))setTut(S.tut);check(mig);applyZoom(Z,false);requestAnimationFrame(tick)};
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
